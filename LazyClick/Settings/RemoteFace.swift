@@ -7,6 +7,7 @@ import SwiftUI
 struct RemoteFace: View {
     var active: Set<RemoteControl>
     var map: BindingMap
+    var dragModifier: RemoteControl?
     var onDrag: (WireDrag?) -> Void
     var onDrop: (RemoteControl, CGPoint) -> Void
 
@@ -232,15 +233,28 @@ struct RemoteFace: View {
     }
 
     private func hint(for control: RemoteControl) -> String {
-        if let function = map.function(for: control) {
-            "\(control.title) · \(function.title)"
-        } else {
-            "\(control.title)，拖到功能上连线"
+        var parts = [control.title]
+        if control == dragModifier {
+            parts.append("拖拽修饰键")
         }
+        if let function = map.function(for: control) {
+            parts.append(function.title)
+        }
+        if parts.count == 1 {
+            return "\(control.title)，拖到功能上连线"
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func status(for control: RemoteControl) -> String {
-        map.function(for: control)?.title ?? "未连接"
+        var parts: [String] = []
+        if control == dragModifier {
+            parts.append("拖拽修饰键")
+        }
+        if let title = map.function(for: control)?.title {
+            parts.append(title)
+        }
+        return parts.isEmpty ? "未连接" : parts.joined(separator: " · ")
     }
 
     private func wireSource<V: View>(_ control: RemoteControl, @ViewBuilder content: () -> V) -> some View {

@@ -67,7 +67,8 @@ nonisolated enum EventPoster {
         _ type: CGEventType,
         at point: CGPoint,
         button: CGMouseButton,
-        delta: CGPoint? = nil
+        delta: CGPoint? = nil,
+        clickCount: Int64? = nil
     ) {
         let woke = didWake
         guard let event = CGEvent(
@@ -80,6 +81,9 @@ nonisolated enum EventPoster {
             event.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.x.rounded()))
             event.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.y.rounded()))
         }
+        if let clickCount {
+            event.setIntegerValueField(.mouseEventClickState, value: clickCount)
+        }
         event.post(tap: woke ? .cgSessionEventTap : .cghidEventTap)
         guard woke, type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged else { return }
         guard let now = cursorLocation() else {
@@ -89,6 +93,69 @@ nonisolated enum EventPoster {
         if abs(now.x - point.x) > 1.5 || abs(now.y - point.y) > 1.5 {
             CGWarpMouseCursorPosition(point)
         }
+    }
+
+    /// Posts a trackpad-style scroll. `wheel1` is vertical and `wheel2` is horizontal,
+    /// both in device direction: positive wheel1 reveals content above.
+    /// Scroll phase is 1 began, 2 changed, 4 ended. Momentum phase is 1 begin, 2 continue, 3 end.
+    static func postScroll(wheel1: Int32, wheel2: Int32, scrollPhase: Int64, momentumPhase: Int64) {
+        let woke = didWake
+        guard let event = CGEvent(
+            scrollWheelEvent2Source: makeSource(woke: woke),
+            units: .pixel,
+            wheelCount: 2,
+            wheel1: wheel1,
+            wheel2: wheel2,
+            wheel3: 0
+        ) else { return }
+        if let location = cursorLocation() {
+            event.location = location
+        }
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: scrollPhase)
+        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentumPhase)
+        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(wheel1))
+        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(wheel2))
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: Double(wheel1))
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: Double(wheel2))
+        event.post(tap: woke ? .cgSessionEventTap : .cghidEventTap)
+    }
+
+    /// Marker so a media-key tap can ignore events this process just posted.
+    static let mediaKeyStamp: Int64 = 0x4C43_4B59
+
+    /// One edge of a system media key (volume, mute, play). `keyCode` is an `NX_KEYTYPE_*`.
+    static func postMediaKey(_ keyCode: Int, down: Bool) {
+        let data1 = (keyCode << 16) | ((down ? 0x0A : 0x0B) << 8)
+        guard let event = NSEvent.otherEvent(
+            with: .systemDefined,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            subtype: 8,
+            data1: data1,
+            data2: -1
+        )?.cgEvent else { return }
+        event.setIntegerValueField(.eventSourceUserData, value: mediaKeyStamp)
+        post(event)
+    }
+
+    /// Shift plus an arrow, the keyboard gesture that extends a text selection.
+    static func postShiftArrow(_ key: CGKeyCode) {
+        let shift: CGKeyCode = 56
+        guard let shiftDown = keyEvent(virtualKey: shift, keyDown: true),
+              let down = keyEvent(virtualKey: key, keyDown: true),
+              let up = keyEvent(virtualKey: key, keyDown: false),
+              let shiftUp = keyEvent(virtualKey: shift, keyDown: false) else { return }
+        shiftDown.flags = .maskShift
+        down.flags = .maskShift
+        up.flags = .maskShift
+        post(shiftDown)
+        post(down)
+        post(up)
+        post(shiftUp)
     }
 
     static func keyEvent(virtualKey: CGKeyCode, keyDown: Bool) -> CGEvent? {

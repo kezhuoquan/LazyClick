@@ -32,8 +32,8 @@ extension FunctionID {
     var subtitle: String {
         switch self {
         case .voiceInput: "按住开始系统听写，松开切回原声卡"
-        case .leftClick: "按下按住，松开抬起。按住时移动触摸面可拖拽"
-        case .rightClick: "按下按住，松开抬起"
+        case .leftClick: "按下按住，松开抬起。按下时触摸面不会移动指针"
+        case .rightClick: "按下按住，松开抬起。按下时触摸面不会移动指针"
         }
     }
 

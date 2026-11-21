@@ -15,6 +15,14 @@ public enum RemoteControl: String, Codable, CaseIterable, Sendable, Hashable {
 
     /// Top-to-bottom order used by the settings rail.
     public static let railOrder: [RemoteControl] = allCases
+
+    /// Direction ring. While the drag modifier is held, these extend a text selection.
+    public var nudgesSelection: Bool {
+        switch self {
+        case .ringUp, .ringDown, .ringLeft, .ringRight: true
+        default: false
+        }
+    }
 }
 
 public enum InputPhase: String, Codable, Sendable, Hashable {

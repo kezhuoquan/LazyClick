@@ -1,114 +1,328 @@
 import CoreGraphics
 import Foundation
 import LazyClickCore
+import os
+import QuartzCore
 
+/// Turns the remote's touch surface into pointer movement, scrolling, and drags.
+///
+/// Touch frames arrive off the main thread. Button edges arrive on the main
+/// actor. Both sides share one lock; events are posted after the lock is released.
 nonisolated final class PointerEngine: @unchecked Sendable {
+    private let log = Logger(subsystem: "com.kxq.LazyClick", category: "pointer")
     private let lock = NSLock()
-    private var math = PointerMath()
-    private var previous: PointerSample?
-    private var leftDown = false
-    private var rightDown = false
-    private var frozenUntil = Date.distantPast
+    private var gesture = TouchGesture()
+    private var bindingLeft = false
+    private var bindingRight = false
+    private var dragHolding = false
+    private var modifierDragEngaged = false
+    private var postedLeft = false
+    private var postedRight = false
+    private var scrollRemainder = WheelRemainder()
+    private var momentumOpen = false
+    private var inertiaTimer: DispatchSourceTimer?
 
     func setSpeed(_ speed: Double) {
         lock.lock()
-        math.tuning.speed = speed
+        gesture.setPointerSpeed(speed)
         lock.unlock()
     }
 
-    func freeze(for interval: TimeInterval) {
+    func setDragSensitivity(_ sensitivity: Double) {
         lock.lock()
-        frozenUntil = Date().addingTimeInterval(interval)
+        gesture.setDragSensitivity(sensitivity)
+        lock.unlock()
+    }
+
+    func setDoubleTapGap(_ gap: TimeInterval) {
+        lock.lock()
+        gesture.setDoubleTapGap(gap)
         lock.unlock()
     }
 
     func setButton(_ button: CGMouseButton, down: Bool) {
         lock.lock()
         switch button {
-        case .left: leftDown = down
-        case .right: rightDown = down
-        default: break
+        case .left: bindingLeft = down
+        case .right: bindingRight = down
+        default:
+            lock.unlock()
+            return
         }
+        let outgoing = absorb([])
         lock.unlock()
-        postButton(button, down: down)
+        deliver(outgoing)
+    }
+
+    /// `modifier` is the button that turns a slide into a left-button drag.
+    /// Every other held button locks the surface so the click cannot move the pointer.
+    /// Clears the "this hold dragged" flag at the start of a modifier press.
+    func prepareModifierHold() {
+        lock.lock()
+        modifierDragEngaged = false
+        lock.unlock()
+    }
+
+    /// Whether the current modifier hold engaged a drag. Reading it clears the flag.
+    func takeModifierDrag() -> Bool {
+        lock.lock()
+        let engaged = modifierDragEngaged
+        modifierDragEngaged = false
+        lock.unlock()
+        return engaged
+    }
+
+    func notePressed(_ pressed: Set<RemoteControl>, modifier: RemoteControl?) {
+        let time = CACurrentMediaTime()
+        let modifierDown = modifier.map { pressed.contains($0) } ?? false
+        let locked = pressed.contains { control in
+            if control == modifier { return false }
+            // Direction keys extend the selection instead of cancelling the drag.
+            if modifierDown, control.nudgesSelection { return false }
+            return true
+        }
+        lock.lock()
+        var effects = gesture.setModifierDown(modifierDown, at: time)
+        effects += gesture.setSurfaceLocked(locked, at: time)
+        let ticking = gesture.needsTick
+        let outgoing = absorb(effects)
+        lock.unlock()
+        deliver(outgoing)
+        syncTimer(ticking)
     }
 
     func releaseAll() {
-        let left: Bool
-        let right: Bool
         lock.lock()
-        left = leftDown
-        right = rightDown
-        leftDown = false
-        rightDown = false
-        previous = nil
+        bindingLeft = false
+        bindingRight = false
+        dragHolding = false
+        let effects = gesture.reset()
+        let outgoing = absorb(effects)
         lock.unlock()
-        if left { postButton(.left, down: false) }
-        if right { postButton(.right, down: false) }
+        stopTimer()
+        deliver(outgoing)
     }
 
-    func lift() {
-        lock.lock()
-        previous = nil
-        lock.unlock()
-    }
-
-    /// Drops a click that was held across sleep so the next touch does not drag.
+    /// Drops a click or scroll that was held across sleep. Mouse-ups are posted
+    /// separately, because the HID connection itself is gone.
     func prepareForWake() {
         lock.lock()
-        leftDown = false
-        rightDown = false
-        previous = nil
-        frozenUntil = .distantPast
+        bindingLeft = false
+        bindingRight = false
+        dragHolding = false
+        postedLeft = false
+        postedRight = false
+        let effects = gesture.reset()
+        let outgoing = absorb(effects).filter { event in
+            if case .button = event { return false }
+            return true
+        }
         lock.unlock()
+        stopTimer()
+        deliver(outgoing)
     }
 
     func ingest(_ samples: UnsafePointer<LCTouchCSample>?, count: Int) {
-        guard let samples, count > 0 else {
-            lift()
-            return
-        }
-        var active: PointerSample?
+        let time = CACurrentMediaTime()
+        lock.lock()
+        let effects = gesture.ingest(observation(samples, count: count, time: time))
+        let ticking = gesture.needsTick
+        let outgoing = absorb(effects)
+        lock.unlock()
+        deliver(outgoing)
+        syncTimer(ticking)
+    }
+
+    private func observation(
+        _ samples: UnsafePointer<LCTouchCSample>?,
+        count: Int,
+        time: TimeInterval
+    ) -> TouchObservation {
+        guard let samples, count > 0 else { return .lifted(time) }
+        var active: TouchContact?
         var activeCount = 0
         for index in 0..<count {
             let sample = samples[index]
             guard sample.phase == 1 || sample.phase == 2 else { continue }
             activeCount += 1
-            active = PointerSample(x: sample.x, y: sample.y)
+            if activeCount == 1 {
+                active = TouchContact(x: sample.x, y: sample.y, time: time)
+            }
         }
-        guard activeCount == 1, let active else {
-            lift()
+        if activeCount > 1 { return .interrupted(time) }
+        if let active { return .contact(active) }
+        return .lifted(time)
+    }
+
+    private func absorb(_ effects: [SurfaceEffect]) -> [Outgoing] {
+        for effect in effects {
+            guard case .drag(let stroke) = effect else { continue }
+            switch stroke.phase {
+            case .began:
+                dragHolding = true
+                modifierDragEngaged = true
+                log.info("drag began")
+            case .ended: dragHolding = false
+            case .changed: break
+            }
+        }
+
+        var downs: [Outgoing] = []
+        var ups: [Outgoing] = []
+        let wantLeft = bindingLeft || dragHolding
+        let wantRight = bindingRight
+        if wantLeft != postedLeft {
+            postedLeft = wantLeft
+            if wantLeft {
+                downs.append(.button(.left, true))
+            } else {
+                ups.append(.button(.left, false))
+            }
+        }
+        if wantRight != postedRight {
+            postedRight = wantRight
+            if wantRight {
+                downs.append(.button(.right, true))
+            } else {
+                ups.append(.button(.right, false))
+            }
+        }
+
+        var body: [Outgoing] = []
+        for effect in effects {
+            switch effect {
+            case .pointer(let delta):
+                body.append(.move(delta, postedLeft, postedRight))
+            case .scroll(let stroke):
+                if let scroll = encodeScroll(stroke) {
+                    body.append(scroll)
+                }
+            case .drag(let stroke):
+                if stroke.phase == .changed {
+                    body.append(.move(stroke.delta, true, false))
+                }
+            case .click:
+                if !wantLeft {
+                    body.append(.click)
+                }
+            }
+        }
+        return downs + body + ups
+    }
+
+    private func encodeScroll(_ stroke: ScrollStroke) -> Outgoing? {
+        let scrollPhase: Int64
+        let momentumPhase: Int64
+        let keepZero: Bool
+        switch stroke.phase {
+        case .began:
+            momentumOpen = false
+            scrollPhase = 1
+            momentumPhase = 0
+            keepZero = true
+        case .changed:
+            scrollPhase = 2
+            momentumPhase = 0
+            keepZero = false
+        case .ended:
+            scrollRemainder = WheelRemainder()
+            momentumOpen = false
+            return .scroll(wheel1: 0, wheel2: 0, scrollPhase: 4, momentumPhase: 0)
+        case .momentum:
+            let opening = !momentumOpen
+            momentumOpen = true
+            scrollPhase = 0
+            momentumPhase = opening ? 1 : 2
+            keepZero = opening
+        case .momentumEnded:
+            scrollRemainder = WheelRemainder()
+            momentumOpen = false
+            return .scroll(wheel1: 0, wheel2: 0, scrollPhase: 0, momentumPhase: 3)
+        }
+
+        let raw = ScrollWheel.deviceUnits(fingerDX: stroke.dx, fingerDY: stroke.dy)
+        let vertical = scrollRemainder.vertical + raw.wheel1
+        let horizontal = scrollRemainder.horizontal + raw.wheel2
+        let wheel1 = Int32(vertical.rounded(.towardZero))
+        let wheel2 = Int32(horizontal.rounded(.towardZero))
+        scrollRemainder.vertical = vertical - Double(wheel1)
+        scrollRemainder.horizontal = horizontal - Double(wheel2)
+        if wheel1 == 0, wheel2 == 0, !keepZero { return nil }
+        return .scroll(wheel1: wheel1, wheel2: wheel2, scrollPhase: scrollPhase, momentumPhase: momentumPhase)
+    }
+
+    private func deliver(_ outgoing: [Outgoing]) {
+        for event in outgoing {
+            switch event {
+            case .button(let button, let down):
+                postButton(button, down: down)
+            case .move(let delta, let left, let right):
+                postMove(delta, left: left, right: right)
+            case .scroll(let wheel1, let wheel2, let scrollPhase, let momentumPhase):
+                if scrollPhase == 1 {
+                    log.info("scroll began")
+                }
+                EventPoster.postScroll(
+                    wheel1: wheel1,
+                    wheel2: wheel2,
+                    scrollPhase: scrollPhase,
+                    momentumPhase: momentumPhase
+                )
+            case .click:
+                postClick()
+            }
+        }
+    }
+
+    private func syncTimer(_ running: Bool) {
+        if running {
+            startTimer()
+        } else {
+            stopTimer()
+        }
+    }
+
+    private func startTimer() {
+        lock.lock()
+        if inertiaTimer != nil {
+            lock.unlock()
             return
         }
-        move(to: active)
-    }
-
-    private func move(to sample: PointerSample) {
-        let action: PendingMove
-        lock.lock()
-        action = consume(sample)
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        inertiaTimer = timer
         lock.unlock()
-        if case .move(let delta, let left, let right) = action {
-            postMove(delta, left: left, right: right)
+        timer.schedule(deadline: .now() + .milliseconds(8), repeating: .milliseconds(8))
+        timer.setEventHandler { [weak self] in
+            self?.stepInertia()
+        }
+        timer.resume()
+    }
+
+    private func stopTimer() {
+        lock.lock()
+        let timer = inertiaTimer
+        inertiaTimer = nil
+        lock.unlock()
+        timer?.cancel()
+    }
+
+    private func stepInertia() {
+        lock.lock()
+        let effects = gesture.tick(at: CACurrentMediaTime())
+        let ticking = gesture.needsTick
+        let outgoing = absorb(effects)
+        lock.unlock()
+        deliver(outgoing)
+        if !ticking {
+            stopTimer()
         }
     }
 
-    private func consume(_ sample: PointerSample) -> PendingMove {
-        guard let origin = previous else {
-            previous = sample
-            return .none
-        }
-        switch math.step(from: origin, to: sample) {
-        case .ignore:
-            return .none
-        case .reset:
-            previous = sample
-            return .none
-        case .move(let delta):
-            previous = sample
-            if Date() < frozenUntil { return .none }
-            return .move(delta, leftDown, rightDown)
-        }
+    private func postClick() {
+        guard let location = EventPoster.cursorLocation() else { return }
+        log.info("tap click")
+        EventPoster.postMouse(.leftMouseDown, at: location, button: .left, clickCount: 1)
+        EventPoster.postMouse(.leftMouseUp, at: location, button: .left, clickCount: 1)
     }
 
     private func postButton(_ button: CGMouseButton, down: Bool) {
@@ -148,7 +362,14 @@ nonisolated final class PointerEngine: @unchecked Sendable {
     }
 }
 
-private enum PendingMove {
-    case none
+private enum Outgoing {
+    case button(CGMouseButton, Bool)
     case move(PointerDelta, Bool, Bool)
+    case scroll(wheel1: Int32, wheel2: Int32, scrollPhase: Int64, momentumPhase: Int64)
+    case click
+}
+
+private struct WheelRemainder {
+    var vertical = 0.0
+    var horizontal = 0.0
 }

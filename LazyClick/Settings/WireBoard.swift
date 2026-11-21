@@ -61,12 +61,13 @@ struct WireBoard: View {
                 RemoteFace(
                     active: highlighted,
                     map: environment.model.map,
+                    dragModifier: environment.model.dragModifier,
                     onDrag: { drag = $0 },
                     onDrop: drop
                 )
                 VStack(spacing: 2) {
                     Text("从按键拖到功能上连线")
-                    Text("触摸面固定为鼠标移动")
+                    Text("滑动移动指针，双击后滑动滚动")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)

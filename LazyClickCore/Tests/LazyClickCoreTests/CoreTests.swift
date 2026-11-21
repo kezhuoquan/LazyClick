@@ -133,3 +133,241 @@ import Testing
     let fastGain = fast.dx / 0.06
     #expect(fastGain > slowGain)
 }
+
+@Test func aMediaModifierHoldSuppressesItsOwnFunction() {
+    #expect(!ModifierHold.suppressesOwnFunction(duration: 0.1, dragEngaged: false))
+    #expect(ModifierHold.suppressesOwnFunction(duration: 0.4, dragEngaged: false))
+    #expect(ModifierHold.suppressesOwnFunction(duration: 0.05, dragEngaged: true))
+}
+
+@Test func onlyTextEditingRolesTakeOverTheRemoteKeys() {
+    #expect(TextInputRole.accepts("AXTextField"))
+    #expect(TextInputRole.accepts("AXTextArea"))
+    #expect(TextInputRole.accepts("AXComboBox"))
+    #expect(TextInputRole.accepts("AXSearchField"))
+    #expect(!TextInputRole.accepts("AXButton"))
+    #expect(!TextInputRole.accepts("AXWindow"))
+    #expect(!TextInputRole.accepts(nil))
+}
+
+@Test func fingerUpIsPositiveWheelAndFingerRightIsNegative() {
+    let units = ScrollWheel.deviceUnits(fingerDX: 12, fingerDY: 5)
+    #expect(units.wheel1 == 5)
+    #expect(units.wheel2 == -12)
+}
+
+@Test func aSlideMovesThePointerAndDoesNotScroll() {
+    var gesture = TouchGesture(pointer: .standard.withSpeed(1))
+    #expect(gesture.ingest(contact(0.50, 0.50, 1)).isEmpty)
+    let effects = gesture.ingest(contact(0.56, 0.44, 1.05))
+    let delta = pointerDelta(in: effects)
+    #expect(delta?.dx ?? 0 > 0)
+    #expect(delta?.dy ?? 0 > 0)
+    #expect(scrolls(in: effects).isEmpty)
+    #expect(drags(in: effects).isEmpty)
+}
+
+@Test func aSmallTapDoesNotMoveThePointer() {
+    var gesture = TouchGesture()
+    #expect(gesture.ingest(contact(0.50, 0.50, 1)).isEmpty)
+    #expect(gesture.ingest(contact(0.51, 0.51, 1.05)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.12)).isEmpty)
+}
+
+@Test func aTapClicksOnlyAfterTheDoubleTapWindow() {
+    var gesture = TouchGesture()
+    #expect(gesture.ingest(contact(0.50, 0.50, 1)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.08)).isEmpty)
+    #expect(gesture.tick(at: 1.08 + GestureTuning.standard.doubleTapGap).isEmpty)
+    #expect(gesture.tick(at: 1.08 + GestureTuning.standard.doubleTapGap + 0.01) == [.click])
+    #expect(!gesture.hasDeferredClick)
+}
+
+@Test func doubleTapThenSlideScrollsOnTheDominantAxis() {
+    var gesture = TouchGesture(pointer: .standard.withSpeed(1))
+    #expect(gesture.ingest(contact(0.40, 0.40, 5)).isEmpty)
+    #expect(gesture.ingest(.lifted(5.08)).isEmpty)
+    #expect(gesture.ingest(contact(0.41, 0.41, 5.16)).isEmpty)
+    let effects = gesture.ingest(contact(0.42, 0.50, 5.24))
+    let stroke = scrolls(in: effects).first
+    #expect(stroke?.phase == .began)
+    #expect(stroke?.dx == 0)
+    #expect(stroke?.dy ?? 0 > 0)
+    #expect(pointerDelta(in: effects) == nil)
+
+    let sideways = gesture.ingest(contact(0.70, 0.52, 5.32))
+    #expect(!scrolls(in: sideways).isEmpty)
+    #expect(scrolls(in: sideways).allSatisfy { $0.dx == 0 && $0.phase == .changed })
+}
+
+@Test func doubleTapThenHorizontalSlideLocksHorizontal() {
+    var gesture = TouchGesture()
+    #expect(gesture.ingest(contact(0.40, 0.40, 1)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.08)).isEmpty)
+    #expect(gesture.ingest(contact(0.41, 0.40, 1.16)).isEmpty)
+    let effects = gesture.ingest(contact(0.52, 0.41, 1.24))
+    let stroke = scrolls(in: effects).first
+    #expect(stroke?.phase == .began)
+    #expect(stroke?.dy == 0)
+    #expect(stroke?.dx ?? 0 > 0)
+}
+
+@Test func aDoubleTapWithoutASlideDoesNothing() {
+    var gesture = TouchGesture()
+    #expect(gesture.ingest(contact(0.40, 0.40, 1)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.08)).isEmpty)
+    #expect(gesture.ingest(contact(0.42, 0.41, 1.18)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.26)).isEmpty)
+    #expect(gesture.tick(at: 1.26 + GestureTuning.standard.doubleTapGap + 0.05).isEmpty)
+}
+
+@Test func aLateSecondTouchMovesThePointerInsteadOfScrolling() {
+    var gesture = TouchGesture(pointer: .standard.withSpeed(1))
+    #expect(gesture.ingest(contact(0.40, 0.40, 1)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.08)).isEmpty)
+    #expect(gesture.ingest(contact(0.40, 0.40, 1.80)) == [.click])
+    let effects = gesture.ingest(contact(0.50, 0.40, 1.90))
+    #expect(pointerDelta(in: effects) != nil)
+    #expect(scrolls(in: effects).isEmpty)
+}
+
+@Test func modifierPlusSlideDragsAndHoldsTheButtonUntilRelease() {
+    var gesture = TouchGesture(pointer: .standard.withSpeed(1))
+    #expect(gesture.setModifierDown(true, at: 1).isEmpty)
+    #expect(gesture.ingest(contact(0.50, 0.50, 1)).isEmpty)
+    let began = gesture.ingest(contact(0.58, 0.50, 1.06))
+    #expect(drags(in: began).map(\.phase) == [.began, .changed])
+    #expect(drags(in: began).last?.delta.dx ?? 0 > 0)
+    #expect(pointerDelta(in: began) == nil)
+
+    let ended = gesture.setModifierDown(false, at: 1.12)
+    #expect(drags(in: ended).map(\.phase) == [.ended])
+    #expect(gesture.ingest(contact(0.80, 0.50, 1.20)).isEmpty)
+
+    #expect(gesture.ingest(.lifted(1.30)).isEmpty)
+    #expect(gesture.ingest(contact(0.20, 0.20, 2)).isEmpty)
+    let resumed = gesture.ingest(contact(0.30, 0.20, 2.06))
+    #expect(pointerDelta(in: resumed) != nil)
+}
+
+@Test func dragSensitivityIsIndependentOfPointerSpeed() {
+    var gesture = TouchGesture(pointer: .standard.withSpeed(0.4))
+    gesture.setDragSensitivity(2.8)
+    #expect(gesture.setModifierDown(true, at: 1).isEmpty)
+    #expect(gesture.ingest(contact(0.50, 0.50, 1)).isEmpty)
+    let effects = gesture.ingest(contact(0.58, 0.50, 1.06))
+    #expect(drags(in: effects).last?.delta.dx ?? 0 > 45)
+}
+
+@Test func liftingWhileTheModifierIsHeldContinuesTheSameDrag() {
+    var gesture = TouchGesture(pointer: .standard.withSpeed(1))
+    #expect(gesture.setModifierDown(true, at: 1).isEmpty)
+    #expect(gesture.ingest(contact(0.50, 0.50, 1)).isEmpty)
+    _ = gesture.ingest(contact(0.58, 0.50, 1.06))
+    #expect(gesture.ingest(.lifted(1.12)).isEmpty)
+
+    #expect(gesture.ingest(contact(0.20, 0.20, 1.20)).isEmpty)
+    let continued = gesture.ingest(contact(0.32, 0.20, 1.28))
+    #expect(drags(in: continued).map(\.phase) == [.changed])
+    #expect(drags(in: continued).last?.delta.dx ?? 0 > 0)
+
+    let ended = gesture.setModifierDown(false, at: 1.40)
+    #expect(drags(in: ended).map(\.phase) == [.ended])
+}
+
+@Test func aPhysicalButtonLocksThePointerUntilTheFingerLifts() {
+    var gesture = TouchGesture(pointer: .standard.withSpeed(1))
+    #expect(gesture.ingest(contact(0.40, 0.40, 1)).isEmpty)
+    let moved = gesture.ingest(contact(0.50, 0.40, 1.05))
+    #expect(pointerDelta(in: moved) != nil)
+
+    #expect(gesture.setSurfaceLocked(true, at: 1.08).isEmpty)
+    #expect(gesture.ingest(contact(0.70, 0.40, 1.12)).isEmpty)
+    #expect(gesture.setSurfaceLocked(false, at: 1.16).isEmpty)
+    #expect(gesture.ingest(contact(0.90, 0.40, 1.20)).isEmpty)
+
+    #expect(gesture.ingest(.lifted(1.24)).isEmpty)
+    #expect(gesture.ingest(contact(0.20, 0.20, 1.40)).isEmpty)
+    let resumed = gesture.ingest(contact(0.30, 0.20, 1.46))
+    #expect(pointerDelta(in: resumed) != nil)
+    #expect(scrolls(in: resumed).isEmpty)
+}
+
+@Test func anExtraFingerDoesNotArmAScroll() {
+    var gesture = TouchGesture(pointer: .standard.withSpeed(1))
+    #expect(gesture.ingest(contact(0.40, 0.40, 1)).isEmpty)
+    #expect(gesture.ingest(.interrupted(1.04)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.08)).isEmpty)
+    #expect(gesture.ingest(contact(0.41, 0.41, 1.16)).isEmpty)
+    let effects = gesture.ingest(contact(0.41, 0.55, 1.24))
+    #expect(scrolls(in: effects).isEmpty)
+    #expect(pointerDelta(in: effects) != nil)
+}
+
+@Test func aFlickCoastsAndThenStops() {
+    var tuning = GestureTuning.standard
+    tuning.inertiaStart = 20
+    tuning.inertiaDecay = 8
+    tuning.inertiaStop = 30
+    tuning.scrollScale = 2000
+    var gesture = TouchGesture(tuning: tuning)
+    #expect(gesture.ingest(contact(0.40, 0.40, 1)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.06)).isEmpty)
+    #expect(gesture.ingest(contact(0.40, 0.40, 1.12)).isEmpty)
+    _ = gesture.ingest(contact(0.40, 0.55, 1.16))
+    let ended = gesture.ingest(.lifted(1.18))
+    #expect(scrolls(in: ended).map(\.phase) == [.ended])
+    #expect(gesture.hasMomentum)
+
+    var sawMomentum = false
+    var sawEnd = false
+    var time = 1.18
+    for _ in 0..<80 {
+        time += 0.016
+        let tick = scrolls(in: gesture.tick(at: time))
+        if tick.contains(where: { $0.phase == .momentum }) { sawMomentum = true }
+        if tick.contains(where: { $0.phase == .momentumEnded }) {
+            sawEnd = true
+            break
+        }
+    }
+    #expect(sawMomentum)
+    #expect(sawEnd)
+    #expect(!gesture.hasMomentum)
+}
+
+@Test func lockingDuringAScrollCancelsItWithoutCoasting() {
+    var gesture = TouchGesture()
+    #expect(gesture.ingest(contact(0.40, 0.40, 1)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.06)).isEmpty)
+    #expect(gesture.ingest(contact(0.40, 0.40, 1.12)).isEmpty)
+    _ = gesture.ingest(contact(0.40, 0.55, 1.18))
+    let locked = gesture.setSurfaceLocked(true, at: 1.20)
+    #expect(scrolls(in: locked).map(\.phase) == [.ended])
+    #expect(!gesture.hasMomentum)
+    #expect(gesture.tick(at: 1.30).isEmpty)
+    #expect(gesture.ingest(contact(0.70, 0.70, 1.32)).isEmpty)
+}
+
+private func contact(_ x: Double, _ y: Double, _ time: Double) -> TouchObservation {
+    .contact(TouchContact(x: x, y: y, time: time))
+}
+
+private func pointerDelta(in effects: [SurfaceEffect]) -> PointerDelta? {
+    for effect in effects {
+        if case .pointer(let delta) = effect { return delta }
+    }
+    return nil
+}
+
+private func scrolls(in effects: [SurfaceEffect]) -> [ScrollStroke] {
+    effects.compactMap { effect in
+        if case .scroll(let stroke) = effect { stroke } else { nil }
+    }
+}
+
+private func drags(in effects: [SurfaceEffect]) -> [DragStroke] {
+    effects.compactMap { effect in
+        if case .drag(let stroke) = effect { stroke } else { nil }
+    }
+}

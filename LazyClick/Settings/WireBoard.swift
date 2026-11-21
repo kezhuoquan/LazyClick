@@ -56,20 +56,22 @@ struct WireBoard: View {
     @State private var metrics = BoardMetrics()
 
     var body: some View {
-        HStack(alignment: .center, spacing: 36) {
+        HStack(alignment: .center, spacing: 120) {
             VStack(spacing: 10) {
-                RemoteFace(active: highlighted)
-                Text("触摸面固定为鼠标移动")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                RemoteFace(
+                    active: highlighted,
+                    map: environment.model.map,
+                    onDrag: { drag = $0 },
+                    onDrop: drop
+                )
+                VStack(spacing: 2) {
+                    Text("从按键拖到功能上连线")
+                    Text("触摸面固定为鼠标移动")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             }
-            PortRail(
-                pressed: environment.model.pressed,
-                map: environment.model.map,
-                dragging: drag?.control,
-                onDrag: { drag = $0 },
-                onDrop: drop
-            )
             FunctionColumn(
                 environment: environment,
                 targeted: targetedFunction
@@ -112,53 +114,6 @@ struct WireBoard: View {
             environment.bind(control, to: function)
         }
         drag = nil
-    }
-}
-
-struct PortRail: View {
-    var pressed: Set<RemoteControl>
-    var map: BindingMap
-    var dragging: RemoteControl?
-    var onDrag: (WireDrag?) -> Void
-    var onDrop: (RemoteControl, CGPoint) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(RemoteControl.railOrder, id: \.self) { control in
-                railRow(control)
-            }
-        }
-        .padding(.vertical, 8)
-        .padding(.trailing, 8)
-    }
-
-    private func railRow(_ control: RemoteControl) -> some View {
-        let hot = pressed.contains(control) || dragging == control
-        let connected = map.function(for: control) != nil
-        return HStack(spacing: 8) {
-            PortDot(connected: connected, hot: hot)
-                .anchorPreference(key: BoardPreferenceKey.self, value: .center) { anchor in
-                    BoardPreference(ports: [.control(control): anchor])
-                }
-            Text(control.title)
-                .font(.callout)
-                .foregroundStyle(hot ? Color.accentColor : Color.primary)
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 3)
-        .padding(.horizontal, 8)
-        .frame(width: 148)
-        .background(hot ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 3, coordinateSpace: .named("board"))
-                .onChanged { value in
-                    onDrag(WireDrag(control: control, point: value.location))
-                }
-                .onEnded { value in
-                    onDrop(control, value.location)
-                }
-        )
     }
 }
 

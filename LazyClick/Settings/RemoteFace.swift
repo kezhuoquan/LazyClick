@@ -3,19 +3,30 @@ import SwiftUI
 
 /// Front view of the A2854. The body is about 35 × 136 mm, so the drawing is tall and narrow.
 /// The side Siri button is the only control not on that face; it sits just past the right edge.
+/// Drag a control onto a function to bind it. Unbound controls are gray; bound ones are black.
 struct RemoteFace: View {
     var active: Set<RemoteControl>
+    var map: BindingMap
+    var onDrag: (WireDrag?) -> Void
+    var onDrop: (RemoteControl, CGPoint) -> Void
 
     private let width: CGFloat = 128
     private let height: CGFloat = 500
     private let corner: CGFloat = 32
+    private let clickpadCenter = CGPoint(x: 64, y: 108)
+    private let orbit: CGFloat = 41
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             bodyShape
             micHole
             powerButton
-            clickpad
+            clickpadRing
+            ringButton(.ringUp, angle: -90)
+            ringButton(.ringRight, angle: 0)
+            ringButton(.ringDown, angle: 90)
+            ringButton(.ringLeft, angle: 180)
+            centerButton
             faceButton(.back, at: CGPoint(x: 36, y: 200), diameter: 32, icon: "chevron.left")
             faceButton(.tv, at: CGPoint(x: 92, y: 200), diameter: 32, icon: "tv")
             faceButton(.playPause, at: CGPoint(x: 36, y: 246), diameter: 32, icon: "playpause")
@@ -23,9 +34,9 @@ struct RemoteFace: View {
             volumeRocker
             siriNub
         }
-        .frame(width: width, height: height, alignment: .topLeading)
-        .padding(.trailing, 8)
-        .accessibilityElement(children: .ignore)
+        .frame(width: width + 18, height: height, alignment: .topLeading)
+        .animation(.easeOut(duration: 0.15), value: map)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Apple TV 遥控器")
     }
 
@@ -57,6 +68,7 @@ struct RemoteFace: View {
             }
             .shadow(color: .black.opacity(0.16), radius: 14, y: 8)
             .frame(width: width, height: height)
+            .accessibilityHidden(true)
     }
 
     private var micHole: some View {
@@ -64,67 +76,83 @@ struct RemoteFace: View {
             .fill(Color.black.opacity(0.78))
             .frame(width: 4, height: 3)
             .position(x: 64, y: 22)
+            .accessibilityHidden(true)
     }
 
     private var powerButton: some View {
-        let hot = active.contains(.power)
-        return ZStack {
-            Circle()
-                .stroke(hot ? Color.accentColor : Color.black.opacity(0.55), lineWidth: 1.2)
-            Image(systemName: "power")
-                .font(.system(size: 9, weight: .regular))
-                .foregroundStyle(hot ? Color.accentColor : Color.black.opacity(0.72))
+        let tone = tone(.power)
+        return wireSource(.power) {
+            ZStack {
+                Circle()
+                    .stroke(tone.power, lineWidth: 1.2)
+                Image(systemName: "power")
+                    .font(.system(size: 9, weight: .regular))
+                    .foregroundStyle(tone.power)
+            }
+            .frame(width: 20, height: 20)
+            .frame(width: 32, height: 32)
+            .contentShape(Circle())
         }
-        .frame(width: 20, height: 20)
         .position(x: 102, y: 30)
     }
 
-    private var clickpad: some View {
-        let outer: CGFloat = 104
-        let inner: CGFloat = 66
-        let orbit: CGFloat = 41
-        return ZStack {
-            Circle()
-                .fill(Color(red: 0.07, green: 0.07, blue: 0.08))
-                .frame(width: outer, height: outer)
-            ringDot(.ringUp, orbit: orbit, angle: -90)
-            ringDot(.ringRight, orbit: orbit, angle: 0)
-            ringDot(.ringDown, orbit: orbit, angle: 90)
-            ringDot(.ringLeft, orbit: orbit, angle: 180)
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [
-                            Color(white: 0.16),
-                            Color(red: 0.05, green: 0.05, blue: 0.06)
-                        ],
-                        center: .topLeading,
-                        startRadius: 4,
-                        endRadius: 60
-                    )
-                )
-                .frame(width: inner, height: inner)
-                .overlay {
-                    Circle()
-                        .stroke(Color.white.opacity(0.16), lineWidth: 1)
-                }
-                .overlay {
-                    if active.contains(.center) {
-                        Circle().fill(Color.accentColor.opacity(0.72))
-                    }
-                }
-        }
-        .frame(width: outer, height: outer)
-        .position(x: 64, y: 108)
+    private var clickpadRing: some View {
+        Circle()
+            .fill(Color(red: 0.07, green: 0.07, blue: 0.08))
+            .frame(width: 104, height: 104)
+            .position(clickpadCenter)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
-    private func ringDot(_ control: RemoteControl, orbit: CGFloat, angle: Double) -> some View {
-        let hot = active.contains(control)
-        return Circle()
-            .fill(hot ? Color.accentColor : Color.white.opacity(0.72))
-            .frame(width: hot ? 6 : 4, height: hot ? 6 : 4)
-            .offset(x: orbit)
-            .rotationEffect(.degrees(angle))
+    private func ringButton(_ control: RemoteControl, angle: Double) -> some View {
+        let tone = tone(control)
+        return wireSource(control) {
+            Circle()
+                .fill(tone == .hot ? Color.accentColor : tone.fill)
+                .overlay {
+                    if tone != .hot {
+                        Circle().stroke(tone.ringStroke, lineWidth: 1)
+                    }
+                }
+                .frame(width: tone == .hot ? 14 : 12, height: tone == .hot ? 14 : 12)
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+        }
+        .position(ringPoint(angle: angle))
+    }
+
+    private var centerButton: some View {
+        let tone = tone(.center)
+        return wireSource(.center) {
+            ZStack {
+                if tone == .unbound {
+                    Circle().fill(tone.fill)
+                } else {
+                    Circle().fill(centerGradient)
+                }
+                if tone == .hot {
+                    Circle().fill(Color.accentColor.opacity(0.72))
+                }
+                Circle()
+                    .stroke(Color.white.opacity(tone == .unbound ? 0.35 : 0.16), lineWidth: 1)
+            }
+            .frame(width: 66, height: 66)
+            .contentShape(Circle())
+        }
+        .position(clickpadCenter)
+    }
+
+    private var centerGradient: RadialGradient {
+        RadialGradient(
+            colors: [
+                Color(white: 0.16),
+                Color(red: 0.05, green: 0.05, blue: 0.06)
+            ],
+            center: .topLeading,
+            startRadius: 4,
+            endRadius: 60
+        )
     }
 
     private var volumeRocker: some View {
@@ -133,42 +161,178 @@ struct RemoteFace: View {
             volumeHalf(.volumeDown, icon: "minus")
         }
         .frame(width: 32, height: 78)
-        .background(Color(red: 0.08, green: 0.08, blue: 0.09))
         .clipShape(Capsule())
+        .overlay {
+            Capsule()
+                .stroke(Color.black.opacity(0.12), lineWidth: 0.8)
+                .allowsHitTesting(false)
+        }
         .position(x: 92, y: 269)
     }
 
     private func volumeHalf(_ control: RemoteControl, icon: String) -> some View {
-        let hot = active.contains(control)
-        return Image(systemName: icon)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Color.white.opacity(0.92))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(hot ? Color.accentColor : Color.clear)
+        let tone = tone(control)
+        return wireSource(control) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(tone.icon)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(tone.fill)
+                .contentShape(Rectangle())
+        }
     }
 
     private var siriNub: some View {
-        let hot = active.contains(.siri)
-        return Capsule()
-            .fill(hot ? Color.accentColor : Color(red: 0.10, green: 0.10, blue: 0.11))
-            .overlay {
-                Capsule().stroke(Color.black.opacity(0.25), lineWidth: 0.5)
-            }
-            .frame(width: 12, height: 26)
-            .shadow(color: .black.opacity(0.18), radius: 1.5, x: 1, y: 0)
-            .position(x: 128, y: 116)
+        let tone = tone(.siri)
+        return wireSource(.siri) {
+            Capsule()
+                .fill(tone.fill)
+                .overlay {
+                    Capsule().stroke(Color.primary.opacity(0.28), lineWidth: 0.7)
+                }
+                .frame(width: 12, height: 26)
+                .frame(width: 20, height: 36)
+                .contentShape(Capsule())
+                .shadow(color: .black.opacity(0.18), radius: 1.5, x: 1, y: 0)
+        }
+        .position(x: 128, y: 116)
     }
 
     private func faceButton(_ control: RemoteControl, at point: CGPoint, diameter: CGFloat, icon: String) -> some View {
-        let hot = active.contains(control)
-        return ZStack {
-            Circle()
-                .fill(hot ? Color.accentColor : Color(red: 0.08, green: 0.08, blue: 0.09))
-            Image(systemName: icon)
-                .font(.system(size: diameter * 0.34, weight: .regular))
-                .foregroundStyle(Color.white.opacity(0.92))
+        let tone = tone(control)
+        return wireSource(control) {
+            ZStack {
+                Circle()
+                    .fill(tone.fill)
+                if tone == .unbound {
+                    Circle()
+                        .stroke(Color.black.opacity(0.14), lineWidth: 1)
+                }
+                Image(systemName: icon)
+                    .font(.system(size: diameter * 0.34, weight: .regular))
+                    .foregroundStyle(tone.icon)
+            }
+            .frame(width: diameter, height: diameter)
+            .padding(4)
+            .contentShape(Circle())
         }
-        .frame(width: diameter, height: diameter)
         .position(point)
+    }
+
+    private func ringPoint(angle: Double) -> CGPoint {
+        let radians = angle * .pi / 180
+        return CGPoint(
+            x: clickpadCenter.x + orbit * cos(radians),
+            y: clickpadCenter.y + orbit * sin(radians)
+        )
+    }
+
+    private func tone(_ control: RemoteControl) -> ControlTone {
+        ControlTone(control, active: active, map: map)
+    }
+
+    private func hint(for control: RemoteControl) -> String {
+        if let function = map.function(for: control) {
+            "\(control.title) · \(function.title)"
+        } else {
+            "\(control.title)，拖到功能上连线"
+        }
+    }
+
+    private func status(for control: RemoteControl) -> String {
+        map.function(for: control)?.title ?? "未连接"
+    }
+
+    private func wireSource<V: View>(_ control: RemoteControl, @ViewBuilder content: () -> V) -> some View {
+        content().modifier(
+            WireSource(
+                control: control,
+                hint: hint(for: control),
+                status: status(for: control),
+                onDrag: onDrag,
+                onDrop: onDrop
+            )
+        )
+    }
+}
+
+private enum ControlTone: Equatable {
+    case unbound
+    case bound
+    case hot
+
+    init(_ control: RemoteControl, active: Set<RemoteControl>, map: BindingMap) {
+        if active.contains(control) {
+            self = .hot
+        } else if map.function(for: control) != nil {
+            self = .bound
+        } else {
+            self = .unbound
+        }
+    }
+
+    var fill: Color {
+        switch self {
+        case .unbound: Color(white: 0.52)
+        case .bound: Color(red: 0.08, green: 0.08, blue: 0.09)
+        case .hot: .accentColor
+        }
+    }
+
+    var icon: Color {
+        switch self {
+        case .unbound: Color.white.opacity(0.82)
+        case .bound, .hot: Color.white.opacity(0.92)
+        }
+    }
+
+    /// Power is an outline on the silver body, so gray and black are stroke colors.
+    var power: Color {
+        switch self {
+        case .unbound: Color.black.opacity(0.28)
+        case .bound: Color.black.opacity(0.72)
+        case .hot: .accentColor
+        }
+    }
+
+    /// Bound direction buttons sit on the black ring, so they need a light edge.
+    var ringStroke: Color {
+        switch self {
+        case .unbound: Color.white.opacity(0.22)
+        case .bound: Color.white.opacity(0.62)
+        case .hot: .clear
+        }
+    }
+}
+
+private struct WireSource: ViewModifier {
+    var control: RemoteControl
+    var hint: String
+    var status: String
+    var onDrag: (WireDrag?) -> Void
+    var onDrop: (RemoteControl, CGPoint) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .anchorPreference(key: BoardPreferenceKey.self, value: .center) { anchor in
+                BoardPreference(ports: [.control(control): anchor])
+            }
+            .gesture(drag)
+            .help(hint)
+            .accessibilityLabel(control.title)
+            .accessibilityValue(status)
+            .accessibilityHint("拖到功能上连线")
+            .accessibilityAddTraits(.isButton)
+            .pointerStyle(.grabIdle)
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .named("board"))
+            .onChanged { value in
+                onDrag(WireDrag(control: control, point: value.location))
+            }
+            .onEnded { value in
+                onDrop(control, value.location)
+            }
     }
 }

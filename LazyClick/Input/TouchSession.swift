@@ -1,3 +1,4 @@
+import CLazyClickTouch
 import Foundation
 
 nonisolated final class TouchSession: @unchecked Sendable {

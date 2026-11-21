@@ -1,3 +1,4 @@
+import CLazyClickTouch
 import CoreGraphics
 import Foundation
 import LazyClickCore

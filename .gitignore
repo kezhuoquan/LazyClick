@@ -1,10 +1,6 @@
 .DS_Store
 build/
-DerivedData/
-xcuserdata/
-*.xcuserstate
 .swiftpm/
-.derivedData/
 .build/
 remote-voice.wav
 

@@ -4,6 +4,27 @@
 
 当前所有操作都是**单指触摸手势**。不使用多指手势。
 
+## 从源码构建
+
+需要 macOS 15.0 或更高版本，以及 Swift 6.2 或更新版本的命令行工具。项目完全由 Swift Package Manager 管理，不需要 Xcode 工程。
+
+```bash
+# 运行全部核心测试
+swift test
+
+# 编译 Release、组装 App Bundle，并在本机临时签名
+make app
+
+# 打开 App
+open build/LazyClick.app
+```
+
+也可以运行 `make run`：先退出已有的 LazyClick 实例，再完成打包并启动刚生成的 App，避免同 Bundle ID 的旧版本被重新激活。开发时直接使用 `swift build`；`make clean` 清理构建产物。
+
+打包脚本会优先使用本机的 Apple Development 证书，并通过证书哈希避免同名证书冲突。没有开发证书时改用临时签名；临时签名以当前二进制的 cdhash 作为权限身份，重新编译后可能需要重新授予辅助功能和输入监控权限。可设置 `CODESIGN_IDENTITY` 指定其他签名身份，或用 `CODESIGN_IDENTITY=-` 强制临时签名。
+
+本机开发签名不等于用于公开分发的 Developer ID 签名和 Apple 公证。制作 Developer ID 发布包时，同时设置 `CODESIGN_IDENTITY` 和 `HARDENED_RUNTIME=1`。
+
 ## 开始使用
 
 ### 配对遥控器

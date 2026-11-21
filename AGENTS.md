@@ -15,8 +15,9 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 
 | 功能 | 源码入口 |
 |---|---|
+| SPM 构建、App Bundle 打包与签名 | `Package.swift`；`Scripts/package-app.sh`；`Resources/Info.plist` |
 | 单指手势识别：移动、单击、双击后滑动滚动、惯性 | `LazyClickCore/Sources/LazyClickCore/TouchGesture.swift`：`TouchGesture`、`GestureTuning`、`SurfaceEffect` |
-| 触摸面原始数据读取 | `LazyClick/Touch/TouchBridge.m`：`LCFrameCallback`、`LCTouchBridge`；`LazyClick/Input/TouchSession.swift`：`TouchSession` |
+| 触摸面原始数据读取 | `Sources/CLazyClickTouch/TouchBridge.m`：`LCFrameCallback`、`LCTouchBridge`；`LazyClick/Input/TouchSession.swift`：`TouchSession` |
 | 指针速度、拖拽、点击与滚动投递 | `LazyClick/Actions/PointerEngine.swift`：`PointerEngine`、`setDragSensitivity`、`takeModifierDrag` |
 | 指针加速度与坐标换算 | `LazyClickCore/Sources/LazyClickCore/PointerMath.swift`：`PointerMath`、`PointerTuning` |
 | 修饰键拖拽、抬指继续选、方向键扩展选区 | `TouchGesture.swift`：`TouchGesture`；`LazyClick/AppEnvironment.swift`：`extendsSelection`、`startNudge` |
@@ -40,4 +41,4 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 - 面向用户的功能说明同步更新 `README.md`。
 - 已有功能重构或移动源码后，更新入口索引，避免索引指向旧位置。
 - 纯内部实现细节不必逐项写入，只有可以从该入口定位一个功能时才加入。
-- 完成改动后运行相关测试；应用层改动至少运行 `xcodebuild -scheme LazyClick -destination 'platform=macOS' build`。
+- 完成改动后运行相关测试；核心测试运行 `swift test`，应用层改动至少运行 `swift build` 和 `./Scripts/package-app.sh`。

@@ -8,14 +8,16 @@ typedef struct {
     int32_t phase;
 } LCTouchCSample;
 
-typedef void (*LCTouchHandler)(const LCTouchCSample *samples, int32_t count, void *context);
+typedef void (* _Nonnull LCTouchHandler)(const LCTouchCSample * _Nullable samples,
+                                         int32_t count,
+                                         void * _Nullable context);
 
 int LCOpenMicRing(void);
 
 @interface LCTouchBridge : NSObject
 @property (nonatomic, readonly) BOOL running;
 @property (nonatomic, copy, nullable) NSString *lastError;
-- (BOOL)startWithHandler:(LCTouchHandler)handler context:(void *)context;
+- (BOOL)startWithHandler:(LCTouchHandler)handler context:(void * _Nullable)context;
 - (void)rescan;
 - (void)stop;
 @end

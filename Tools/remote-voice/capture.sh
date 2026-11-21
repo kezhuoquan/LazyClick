@@ -9,7 +9,8 @@ packetlogger="/Applications/PacketLogger.app/Contents/Resources/packetlogger"
 output="${1:-$root/remote-voice.wav}"
 seconds="${2:-25}"
 trace_domain="/Library/Preferences/com.apple.MobileBluetooth.debug"
-decoder="$root/LazyClickCore/.build/debug/RemoteVoiceDecode"
+bin_dir="$(swift build --package-path "$root" --show-bin-path)"
+decoder="$bin_dir/RemoteVoiceDecode"
 capture="/tmp/lazyclick-hci.pklg"
 
 if [[ ! -x "$packetlogger" ]]; then
@@ -17,7 +18,7 @@ if [[ ! -x "$packetlogger" ]]; then
   exit 1
 fi
 
-swift build --package-path "$root/LazyClickCore" --product RemoteVoiceDecode
+swift build --package-path "$root" --product RemoteVoiceDecode
 
 cleanup() {
   echo "正在关闭蓝牙调试记录…" >&2

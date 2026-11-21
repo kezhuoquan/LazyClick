@@ -62,7 +62,7 @@ final class FunctionRunner {
         DictationMicrophone.useLazyClick()
         ControlDoublePress.perform()
         VoiceSession.arm()
-        publish(inputReady ? "正在听写 · LazyClick Mic" : "正在听写 · 没有找到 LazyClick Mic")
+        publish(inputReady ? "正在听写 · LazyClick Mic" : "没有找到 LazyClick Mic，请在设置中安装语音组件")
     }
 
     private nonisolated func endDictation() {

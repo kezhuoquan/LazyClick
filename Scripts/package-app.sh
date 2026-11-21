@@ -14,14 +14,19 @@ app="$root/build/LazyClick.app"
 
 bin_dir="$(swift build --package-path "$root" -c "$configuration" --show-bin-path)"
 swift build --package-path "$root" -c "$configuration" --product LazyClick
+CONFIGURATION="$configuration" "$root/Mic/build.sh"
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Library/LaunchDaemons"
 cp "$bin_dir/LazyClick" "$app/Contents/MacOS/LazyClick"
 cp "$root/Resources/Info.plist" "$app/Contents/Info.plist"
+cp "$root/Mic/build/LazyClickMicFeed" "$app/Contents/Resources/LazyClickMicFeed"
+cp -R "$root/Mic/build/LazyClickMic.driver" "$app/Contents/Resources/LazyClickMic.driver"
+cp "$root/Mic/com.kxq.LazyClick.micfeed.plist" "$app/Contents/Library/LaunchDaemons/com.kxq.LazyClick.micfeed.plist"
 printf 'APPL????' > "$app/Contents/PkgInfo"
 
 plutil -lint "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Library/LaunchDaemons/com.kxq.LazyClick.micfeed.plist"
 
 sign_args=(--force --sign "$identity")
 if [[ "$identity" == "-" ]]; then
@@ -32,6 +37,8 @@ elif [[ "${HARDENED_RUNTIME:-0}" == "1" ]]; then
 else
   sign_args+=(--timestamp=none)
 fi
+codesign "${sign_args[@]}" "$app/Contents/Resources/LazyClickMicFeed"
+codesign "${sign_args[@]}" "$app/Contents/Resources/LazyClickMic.driver"
 codesign "${sign_args[@]}" "$app"
 codesign --verify --strict --verbose=2 "$app"
 

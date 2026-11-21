@@ -21,6 +21,8 @@ final class AppModel {
     var dragModifier: RemoteControl? = .center
     var lastHID = ""
     var voiceNote = ""
+    var voiceSetupStatus = ""
+    var voiceSetupBusy = false
     var accessibilityGranted = false
     var inputMonitoringGranted = false
     var touchReady = false
@@ -163,27 +165,51 @@ final class AppEnvironment {
         model.inputMonitoringGranted = Permissions.inputMonitoringGranted
     }
 
+    func installVoiceSupport() {
+        guard !model.voiceSetupBusy else { return }
+        model.voiceSetupBusy = true
+        model.voiceSetupStatus = "正在安装语音组件…"
+        MicService.install { result in
+            self.model.voiceSetupBusy = false
+            switch result {
+            case .success(let message):
+                self.model.voiceSetupStatus = message
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(2))
+                    if AudioInput.lazyClickMicAvailable {
+                        self.model.voiceSetupStatus = "LazyClick Mic 已就绪"
+                    }
+                }
+            case .failure(let error):
+                self.model.voiceSetupStatus = error.localizedDescription
+            }
+        }
+    }
+
     private func observePower() {
         let workspace = NSWorkspace.shared.notificationCenter
         observe(workspace, NSWorkspace.willSleepNotification)
         observe(workspace, NSWorkspace.screensDidSleepNotification)
         observe(workspace, NSWorkspace.didWakeNotification)
         observe(workspace, NSWorkspace.screensDidWakeNotification)
-        observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked"))
+        observe(
+            DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked"))
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name) {
-        let sleep = name == NSWorkspace.willSleepNotification || name == NSWorkspace.screensDidSleepNotification
-        powerObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                if sleep {
-                    self.prepareForSleep()
-                } else {
-                    self.scheduleWakeRecovery()
+        let sleep =
+            name == NSWorkspace.willSleepNotification || name == NSWorkspace.screensDidSleepNotification
+        powerObservers.append(
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if sleep {
+                        self.prepareForSleep()
+                    } else {
+                        self.scheduleWakeRecovery()
+                    }
                 }
-            }
-        })
+            })
     }
 
     private func removePowerObservers() {
@@ -306,18 +332,21 @@ final class AppEnvironment {
     }
 
     private func startNudge(_ control: RemoteControl) {
-        let key: CGKeyCode? = switch control {
-        case .ringLeft: 123
-        case .ringRight: 124
-        case .ringDown: 125
-        case .ringUp: 126
-        default: nil
-        }
+        let key: CGKeyCode? =
+            switch control {
+            case .ringLeft: 123
+            case .ringRight: 124
+            case .ringDown: 125
+            case .ringUp: 126
+            default: nil
+            }
         guard let key else { return }
         stopNudge()
         nudgeKey = key
         EventPoster.postShiftArrow(key)
-        nudgeTimer = Timer.scheduledTimer(withTimeInterval: max(NSEvent.keyRepeatDelay, 0.15), repeats: false) { [weak self] _ in
+        nudgeTimer = Timer.scheduledTimer(
+            withTimeInterval: max(NSEvent.keyRepeatDelay, 0.15), repeats: false
+        ) { [weak self] _ in
             Task { @MainActor in
                 self?.repeatNudge()
             }
@@ -390,12 +419,13 @@ final class AppEnvironment {
     }
 
     private func persist() {
-        store.save(SettingsDocument(
-            map: model.map,
-            pointerSpeed: model.pointerSpeed,
-            dragSensitivity: model.dragSensitivity,
-            dragModifier: model.dragModifier
-        ))
+        store.save(
+            SettingsDocument(
+                map: model.map,
+                pointerSpeed: model.pointerSpeed,
+                dragSensitivity: model.dragSensitivity,
+                dragModifier: model.dragModifier
+            ))
     }
 }
 
@@ -427,9 +457,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "需要开启系统权限"
-        alert.informativeText = missing.map { permission in
-            "• \(permission.title)：\(permission.reason)"
-        }.joined(separator: "\n") + "\n\n在打开的设置页中开启「懒人点」，再返回这里点击「重新检查」。"
+        alert.informativeText =
+            missing.map { permission in
+                "• \(permission.title)：\(permission.reason)"
+            }.joined(separator: "\n") + "\n\n在打开的设置页中开启「懒人点」，再返回这里点击「重新检查」。"
         for permission in missing {
             alert.addButton(withTitle: "打开\(permission.title)设置")
         }
@@ -438,7 +469,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         alert.beginSheetModal(for: settingsWindow) { [weak self] response in
             guard let self else { return }
-            let buttonIndex = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            let buttonIndex =
+                response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
             if missing.indices.contains(buttonIndex) {
                 Permissions.openSettings(for: missing[buttonIndex])
             } else if buttonIndex == missing.count {

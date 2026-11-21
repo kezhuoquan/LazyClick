@@ -20,4 +20,4 @@ run:
 
 clean:
 	swift package clean
-	rm -rf build/LazyClick.app
+	rm -rf build/LazyClick.app Mic/build

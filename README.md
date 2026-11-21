@@ -21,6 +21,8 @@ open build/LazyClick.app
 
 也可以运行 `make run`：先退出已有的 LazyClick 实例，再完成打包并启动刚生成的 App，避免同 Bundle ID 的旧版本被重新激活。开发时直接使用 `swift build`；`make clean` 清理构建产物。
 
+`make app` 会同时构建主 App、Swift 麦克风 feeder 和 `LazyClickMic.driver`，并把语音组件内嵌到 App Bundle。不需要单独运行 `Mic/build.sh`。
+
 打包脚本会优先使用本机的 Apple Development 证书，并通过证书哈希避免同名证书冲突。没有开发证书时改用临时签名；临时签名以当前二进制的 cdhash 作为权限身份，重新编译后可能需要重新授予辅助功能和输入监控权限。可设置 `CODESIGN_IDENTITY` 指定其他签名身份，或用 `CODESIGN_IDENTITY=-` 强制临时签名。
 
 本机开发签名不等于用于公开分发的 Developer ID 签名和 Apple 公证。制作 Developer ID 发布包时，同时设置 `CODESIGN_IDENTITY` 和 `HARDENED_RUNTIME=1`。
@@ -157,7 +159,11 @@ open build/LazyClick.app
 3. 松开 Siri 键，再按两次 Control 结束听写。
 4. 切回按下前使用的麦克风。
 
+首次使用时，在设置窗口点击「安装或更新语音组件」。安装内嵌的虚拟麦克风和后台语音服务需要管理员批准；使用临时签名的本机开发构建会弹出管理员密码，带公证票据的正式构建使用 SMAppService 管理系统服务。安装或更新时 Core Audio 和蓝牙服务可能短暂重启。
+
 需要在 macOS 中把听写快捷键设为「连按两次 Control」。遥控器只在按住 Siri 键时送出声音，点一下不够。
+
+遥控器的 Opus 音频直接使用 macOS 自带的 AudioToolbox / AVFoundation 解码，不需要安装 Homebrew、libopus 或其他第三方编解码库。`Mic/` 下的安装脚本只保留给手动调试和故障恢复，正常使用从 App 内安装即可。
 
 ## 设置选项
 

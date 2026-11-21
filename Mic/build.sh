@@ -1,8 +1,10 @@
 #!/bin/zsh
 set -euo pipefail
-cd "$(dirname "$0")"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root/Mic"
 sdk="$(xcrun --show-sdk-path)"
 arch="${LAZYCLICK_ARCH:-arm64e}"
+configuration="${CONFIGURATION:-release}"
 
 compile() {
   clang -std=c11 -arch "$arch" -isysroot "$sdk" -mmacosx-version-min=14.0 "$@"
@@ -17,8 +19,11 @@ compile -framework CoreAudio -framework CoreFoundation \
   -o build/ContractTest ContractTest.c
 compile -framework CoreAudio -framework CoreFoundation \
   -o build/MicProbe MicProbe.c
-clang -std=c11 -arch arm64 -isysroot "$sdk" -mmacosx-version-min=14.0 \
-  -o build/LazyClickMicFeed LazyClickMicFeed.c
+swift build --package-path "$root" --product LazyClickMicFeed -c "$configuration"
+feed_bin="$(swift build --package-path "$root" -c "$configuration" --show-bin-path)"
+cp "$feed_bin/LazyClickMicFeed" build/LazyClickMicFeed
 codesign --force --sign - build/LazyClickMic.driver/Contents/MacOS/LazyClickMic
+codesign --force --sign - build/LazyClickMicFeed
 ./build/ContractTest "$(pwd)/build/LazyClickMic.driver"
-echo "built $arch"
+plutil -lint com.kxq.LazyClick.micfeed.plist
+echo "built $arch and Swift feeder"

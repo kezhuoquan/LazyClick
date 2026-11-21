@@ -15,7 +15,7 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 
 | 功能 | 源码入口 |
 |---|---|
-| SPM 构建、App Bundle 打包与签名 | `Package.swift`；`Scripts/package-app.sh`；`Resources/Info.plist` |
+| SPM 构建、App Bundle 打包与签名 | `Package.swift`；`Scripts/package-app.sh`；`Mic/build.sh`；`Resources/Info.plist` |
 | 单指手势识别：移动、单击、双击后滑动滚动、惯性 | `LazyClickCore/Sources/LazyClickCore/TouchGesture.swift`：`TouchGesture`、`GestureTuning`、`SurfaceEffect` |
 | 触摸面原始数据读取 | `Sources/CLazyClickTouch/TouchBridge.m`：`LCFrameCallback`、`LCTouchBridge`；`LazyClick/Input/TouchSession.swift`：`TouchSession` |
 | 指针速度、拖拽、点击与滚动投递 | `LazyClick/Actions/PointerEngine.swift`：`PointerEngine`、`setDragSensitivity`、`takeModifierDrag` |
@@ -27,13 +27,15 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 | 自定义按键连线 | `LazyClickCore/Sources/LazyClickCore/BindingMap.swift`：`BindingMap`；`LazyClickCore/Sources/LazyClickCore/Dispatcher.swift`：`Dispatcher`；`LazyClick/Settings/WireBoard.swift`：`WireBoard` |
 | 左键、右键与语音功能执行 | `LazyClick/Actions/FunctionRunner.swift`：`FunctionRunner`；`LazyClickCore/Sources/LazyClickCore/FunctionID.swift`：`FunctionID` |
 | Siri 听写与麦克风切换 | `LazyClick/Actions/SystemDictation.swift`、`LazyClick/Actions/AudioInput.swift`、`LazyClick/Actions/ControlDoublePress.swift`；`LazyClickCore/Sources/LazyClickCore/VoiceFrameParser.swift` |
+| 遥控器 Opus 解码与 PCM 投递 | `LazyClickCore/Sources/LazyClickCore/OpusDecoder.swift`：`OpusDecoder`；`LazyClickCore/Sources/LazyClickCore/HCITraceParser.swift`：`HCITraceParser`；`Mic/Feed/main.swift`、`TraceFollower.swift`、`VoicePacketProcessor.swift`、`FramePacer.swift`；`Mic/Shared/MicRingBridge.c`：共享内存 ABI |
+| App 内语音组件安装 | `LazyClick/Support/MicService.swift`：`MicService`（SMAppService / 本机管理员授权）；`Mic/Feed/EmbeddedDriverInstaller.swift`、`LegacyInstaller.swift`；`Mic/com.kxq.LazyClick.micfeed.plist` |
 | 鼠标、键盘与媒体事件注入 | `LazyClick/Actions/EventPoster.swift`：`EventPoster` |
 | 应用入口、按键分派、睡眠与唤醒恢复 | `LazyClick/LazyClickApp.swift`、`LazyClick/AppEnvironment.swift`：`AppEnvironment`、`AppDelegate` |
 | 设置界面 | `LazyClick/Settings/SettingsView.swift`、`LazyClick/Settings/FunctionColumn.swift`、`LazyClick/Settings/RemoteFace.swift` |
 | 设置保存与读取 | `LazyClick/SettingsDocument.swift`：`SettingsDocument`、`MappingStore` |
 | 权限入口 | `LazyClick/Support/Permissions.swift`：`Permissions` |
 | 中文名称与功能说明 | `LazyClick/Support/Display.swift` |
-| 核心逻辑测试 | `LazyClickCore/Tests/LazyClickCoreTests/CoreTests.swift` |
+| 核心逻辑测试 | `LazyClickCore/Tests/LazyClickCoreTests/CoreTests.swift`、`HCITraceParserTests.swift`、`OpusDecoderTests.swift` |
 
 ## 功能文档约定
 

@@ -51,6 +51,7 @@ struct SettingsView: View {
             if !environment.model.accessibilityGranted || !environment.model.inputMonitoringGranted {
                 permissionRow
             }
+            voiceSetupRow
             HStack(spacing: 16) {
                 Text("指针速度")
                     .font(.callout)
@@ -86,8 +87,10 @@ struct SettingsView: View {
                 Spacer(minLength: 0)
             }
             if let modifier = environment.model.dragModifier,
-               let function = environment.model.map.function(for: modifier) {
-                let note = modifier.mediaKeyCode == nil
+                let function = environment.model.map.function(for: modifier)
+            {
+                let note =
+                    modifier.mediaKeyCode == nil
                     ? "\(modifier.title) 还连着「\(function.title)」，按住时会一起触发。"
                     : "短按 \(modifier.title) 仍会触发「\(function.title)」。长按只拖拽。"
                 Label(note, systemImage: "exclamationmark.triangle")
@@ -114,15 +117,19 @@ struct SettingsView: View {
                     .font(.caption.monospaced())
                     .foregroundStyle(.tertiary)
             }
-            Text("单指滑动移动指针。轻点是左键单击，会等一下以确认不是双击。快速点两下，第二下不松开再滑动可以滚动，方向跟随系统的自然滚动设置，这次不会点击。按住拖拽修饰键再滑动可以选中文字；手指抬起再按会接着选，松开修饰键才结束。按住修饰键再按方向键，可以按字符或行继续扩展选区。按下其他实体键时指针会停住，直到手指离开。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                "单指滑动移动指针。轻点是左键单击，会等一下以确认不是双击。快速点两下，第二下不松开再滑动可以滚动，方向跟随系统的自然滚动设置，这次不会点击。按住拖拽修饰键再滑动可以选中文字；手指抬起再按会接着选，松开修饰键才结束。按住修饰键再按方向键，可以按字符或行继续扩展选区。按下其他实体键时指针会停住，直到手指离开。"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
             Text("文本输入框获得焦点时，方向键只移动文字光标，中间键是回车，返回键是删除。这些按键在输入时不拖拽，也不触发连线功能。离开输入框后自动恢复。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("按住侧面 Siri 键时，系统听写和输入都改用 LazyClick Mic，并用连按两次 Control 打开听写。松开后再按两次 Control 结束，并切回按下前的声卡。听写快捷键需要设成「连按两次 Control」。点一下不够，遥控器只在按住时送出声音。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                "按住侧面 Siri 键时，系统听写和输入都改用 LazyClick Mic，并用连按两次 Control 打开听写。松开后再按两次 Control 结束，并切回按下前的声卡。听写快捷键需要设成「连按两次 Control」。点一下不够，遥控器只在按住时送出声音。"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
             DisclosureGroup("如何配对") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("1. 给遥控器充电，并把它靠近 Mac。")
@@ -140,6 +147,26 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 14)
+    }
+
+    private var voiceSetupRow: some View {
+        HStack(spacing: 10) {
+            Button(environment.model.voiceSetupBusy ? "正在安装…" : "安装或更新语音组件") {
+                environment.installVoiceSupport()
+            }
+            .disabled(environment.model.voiceSetupBusy)
+            if environment.model.voiceSetupBusy {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            Text(
+                environment.model.voiceSetupStatus.isEmpty
+                    ? "使用 Siri 听写前安装；安装时会请求管理员批准。"
+                    : environment.model.voiceSetupStatus
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
     }
 
     private var permissionRow: some View {

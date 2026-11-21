@@ -8,6 +8,7 @@ let package = Package(
         .executable(name: "LazyClick", targets: ["LazyClick"]),
         .library(name: "LazyClickCore", targets: ["LazyClickCore"]),
         .executable(name: "RemoteVoiceDecode", targets: ["RemoteVoiceDecode"]),
+        .executable(name: "LazyClickMicFeed", targets: ["LazyClickMicFeed"]),
     ],
     targets: [
         .executableTarget(
@@ -33,6 +34,16 @@ let package = Package(
             name: "LazyClickCore",
             path: "LazyClickCore/Sources/LazyClickCore"
         ),
+        .target(
+            name: "CMicRing",
+            path: "Mic/Shared",
+            publicHeadersPath: "include"
+        ),
+        .executableTarget(
+            name: "LazyClickMicFeed",
+            dependencies: ["LazyClickCore", "CMicRing"],
+            path: "Mic/Feed"
+        ),
         .executableTarget(
             name: "RemoteVoiceDecode",
             dependencies: ["LazyClickCore"],
@@ -41,7 +52,8 @@ let package = Package(
         .testTarget(
             name: "LazyClickCoreTests",
             dependencies: ["LazyClickCore"],
-            path: "LazyClickCore/Tests/LazyClickCoreTests"
+            path: "LazyClickCore/Tests/LazyClickCoreTests",
+            resources: [.process("Fixtures")]
         ),
     ],
     swiftLanguageModes: [.v6]

@@ -7,3 +7,16 @@ xcuserdata/
 .derivedData/
 .build/
 remote-voice.wav
+
+# Local agent configuration and indexes
+.claude/
+.codegraph/
+.codex/
+.gemini/
+.grok/
+.kimi-code/
+.kiro/
+.mcp.json
+.pi/
+GEMINI.md
+opencode.jsonc

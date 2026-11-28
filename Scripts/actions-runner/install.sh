@@ -24,12 +24,16 @@ if [[ "$(uname -m)" != "arm64" ]]; then
   echo "这个运行器只支持 Apple Silicon。" >&2
   exit 1
 fi
-for tool in gh swift xcodebuild clang git curl shasum; do
+for tool in gh swift xcodebuild clang git curl shasum brew; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "缺少命令：$tool" >&2
     exit 1
   fi
 done
+if ! command -v gtar >/dev/null 2>&1; then
+  echo "安装 GNU tar，供 GitHub Pages 打包使用"
+  brew install gnu-tar || brew install --build-from-source gnu-tar
+fi
 if ! gh auth status >/dev/null 2>&1; then
   echo "gh 未登录，无法注册运行器。" >&2
   exit 1

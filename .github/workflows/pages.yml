@@ -2,6 +2,8 @@ name: Deploy website
 
 # Do not add pull_request or pull_request_target. This job runs on the
 # maintainer's Mac; the runner hook refuses every other event before any step.
+# Pages is published from the gh-pages branch, not an Actions artifact: this
+# account's artifact storage quota is already exhausted.
 on:
   push:
     branches:
@@ -12,9 +14,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
@@ -27,26 +27,27 @@ jobs:
     runs-on: [self-hosted, xcode-27]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - name: Add Homebrew tools to PATH
-        run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v6
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: Website
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
+      - name: Publish Website directory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          publish="$(mktemp -d)"
+          cp -R Website/. "$publish/"
+          touch "$publish/.nojekyll"
+          git -C "$publish" init -b gh-pages
+          git -C "$publish" add -A
+          git -C "$publish" \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Publish product site"
+          git -C "$publish" \
+            -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" \
+            push --force "https://github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          rm -rf "$publish"

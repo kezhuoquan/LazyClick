@@ -31,6 +31,8 @@ open build/LazyClick.app
 
 本机开发签名不等于用于公开分发的 Developer ID 签名和 Apple 公证。制作 Developer ID 发布包时，同时设置 `CODESIGN_IDENTITY` 和 `HARDENED_RUNTIME=1`。
 
+推送到 `release` 分支会触发 GitHub Actions 运行核心测试、使用 SPM 构建并临时签名 App，再把 ARM64 ZIP 和 SHA-256 校验和上传到工作流 Artifact 与 GitHub Release。也可以在 Actions 的「Build and Release」页面手动触发。该流程使用 `xcode-27` 运行器，不需要 Apple Developer 证书或签名 Secrets。
+
 ## 产品展示网页
 
 `Website/index.html` 是无需构建、无需外部依赖的静态产品展示页，可以直接用浏览器打开。页面沿用 App 的 macOS 侧栏与卡片样式，跟随系统浅色／深色外观，支持移动端布局、交互式默认按键映射预览和构建命令复制。

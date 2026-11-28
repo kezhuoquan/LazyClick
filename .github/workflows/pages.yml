@@ -47,7 +47,11 @@ jobs:
             -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "Publish product site"
-          git -C "$publish" \
-            -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" \
+          # Ignore this Mac's saved Git credentials. The job token is sent only
+          # as an Authorization header and is masked in the log.
+          basic="$(printf 'x-access-token:%s' "$GH_TOKEN" | /usr/bin/base64 | /usr/bin/tr -d '\n')"
+          GIT_TERMINAL_PROMPT=0 git -C "$publish" \
+            -c credential.helper= \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${basic}" \
             push --force "https://github.com/${GITHUB_REPOSITORY}.git" gh-pages
           rm -rf "$publish"

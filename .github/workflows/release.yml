@@ -64,8 +64,10 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
 
+      # Artifact storage can be exhausted without blocking the GitHub Release upload.
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: LazyClick-${{ github.run_number }}-macOS-arm64
           path: |

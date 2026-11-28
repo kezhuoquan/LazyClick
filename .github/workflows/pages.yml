@@ -1,5 +1,7 @@
 name: Deploy website
 
+# Do not add pull_request or pull_request_target. This job runs on the
+# maintainer's Mac; the runner hook refuses every other event before any step.
 on:
   push:
     branches:
@@ -20,9 +22,11 @@ concurrency:
 
 jobs:
   deploy:
-    # GitHub-hosted on purpose. This job must not run on the maintainer's Mac,
-    # including when a fork pull request tries to retarget it.
-    runs-on: ubuntu-latest
+    # GitHub-hosted runners cannot start while the account has a billing lock.
+    # This label is not the generic self-hosted label.
+    runs-on: xcode-27
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

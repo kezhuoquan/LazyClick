@@ -17,7 +17,7 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 |---|---|
 | SPM 构建、App Bundle 打包与签名 | `Package.swift`；`Scripts/package-app.sh`；`Mic/build.sh`；`Resources/Info.plist` |
 | GitHub Actions Release 构建 | `.github/workflows/release.yml`：`release` 分支或手动触发，本机 `xcode-27` 运行器，ARM64 临时签名、ZIP 与校验和、GitHub Release；`Scripts/actions-runner/job-started.sh`：任务开始前拒绝 fork pull request 及其他非 `push` / `workflow_dispatch` 事件；`Scripts/actions-runner/install.sh`：安装运行器 |
-| GitHub Pages 产品页 | `.github/workflows/pages.yml`：仅发布 `Website/` 到 `kezhuoquan.github.io/LazyClick`，使用 GitHub 托管运行器，不在本机执行，不包含仓库源码 |
+| GitHub Pages 产品页 | `.github/workflows/pages.yml`：仅发布 `Website/` 到 `kezhuoquan.github.io/LazyClick`，使用本机 `xcode-27` 运行器，不包含仓库源码；fork pull request 由 `Scripts/actions-runner/job-started.sh` 在步骤开始前拒绝 |
 | macOS 27 统一遥控器图标 | `Resources/AppIcon.icon/icon.json`、`Resources/AppIcon.icon/Assets/Remote.svg`：浅色／深色背景与 Liquid Glass 遥控器；`Scripts/build-icon.sh`：预览和 ICNS 导出；`LazyClick/Support/RemoteIcon.swift`：菜单栏与设置窗口共用的白色模板遥控器 |
 | 单指手势识别：移动、单击、双击、双击后滑动滚动、惯性 | `LazyClickCore/Sources/LazyClickCore/TouchGesture.swift`：`TouchGesture`、`GestureTuning`、`SurfaceEffect` |
 | 触摸面原始数据读取 | `Sources/CLazyClickTouch/TouchBridge.m`：`LCFrameCallback`、`LCTouchBridge`；`LazyClick/Input/TouchSession.swift`：`TouchSession` |

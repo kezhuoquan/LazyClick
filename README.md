@@ -43,7 +43,7 @@ open build/LazyClick.app
 
 `Website/index.html` 是无需构建、无需外部依赖的静态产品展示页，可以直接用浏览器打开。页面沿用 App 的 macOS 侧栏与卡片样式，跟随系统浅色／深色外观，支持移动端布局、交互式默认按键映射预览和构建命令复制。
 
-线上地址：<https://kezhuoquan.github.io/LazyClick/>。推送到 `main` 且改动 `Website/` 时，GitHub Actions 只会发布该目录，不会把仓库源码同步到 Pages。这一步使用 GitHub 托管的 Ubuntu 运行器，不在本机执行，因此 Mac 休眠时页面仍会更新。
+线上地址：<https://kezhuoquan.github.io/LazyClick/>。推送到 `main` 且改动 `Website/` 时，GitHub Actions 只会发布该目录，不会把仓库源码同步到 Pages。发布也走这台 Mac 的 `xcode-27` 运行器，所以 Mac 需要保持唤醒并已登录。来自 fork 的 pull request 不会在这台电脑上执行。
 
 ```bash
 # 直接打开

@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import LazyClickCore
 import os
 
 /// Injects pointer and keyboard events, including after sleep.
@@ -16,7 +17,8 @@ nonisolated enum EventPoster {
     static func rememberAppKitCursor() {
         guard Thread.isMainThread else { return }
         let cocoa = NSEvent.mouseLocation
-        let height = NSScreen.screens.first { $0.frame.origin == .zero }?.frame.height
+        let height =
+            NSScreen.screens.first { $0.frame.origin == .zero }?.frame.height
             ?? NSScreen.main?.frame.height
             ?? 0
         guard height > 0 else { return }
@@ -71,12 +73,14 @@ nonisolated enum EventPoster {
         clickCount: Int64? = nil
     ) {
         let woke = didWake
-        guard let event = CGEvent(
-            mouseEventSource: makeSource(woke: woke),
-            mouseType: type,
-            mouseCursorPosition: point,
-            mouseButton: button
-        ) else { return }
+        guard
+            let event = CGEvent(
+                mouseEventSource: makeSource(woke: woke),
+                mouseType: type,
+                mouseCursorPosition: point,
+                mouseButton: button
+            )
+        else { return }
         if let delta {
             event.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.x.rounded()))
             event.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.y.rounded()))
@@ -100,14 +104,16 @@ nonisolated enum EventPoster {
     /// Scroll phase is 1 began, 2 changed, 4 ended. Momentum phase is 1 begin, 2 continue, 3 end.
     static func postScroll(wheel1: Int32, wheel2: Int32, scrollPhase: Int64, momentumPhase: Int64) {
         let woke = didWake
-        guard let event = CGEvent(
-            scrollWheelEvent2Source: makeSource(woke: woke),
-            units: .pixel,
-            wheelCount: 2,
-            wheel1: wheel1,
-            wheel2: wheel2,
-            wheel3: 0
-        ) else { return }
+        guard
+            let event = CGEvent(
+                scrollWheelEvent2Source: makeSource(woke: woke),
+                units: .pixel,
+                wheelCount: 2,
+                wheel1: wheel1,
+                wheel2: wheel2,
+                wheel3: 0
+            )
+        else { return }
         if let location = cursorLocation() {
             event.location = location
         }
@@ -127,17 +133,19 @@ nonisolated enum EventPoster {
     /// One edge of a system media key (volume, mute, play). `keyCode` is an `NX_KEYTYPE_*`.
     static func postMediaKey(_ keyCode: Int, down: Bool) {
         let data1 = (keyCode << 16) | ((down ? 0x0A : 0x0B) << 8)
-        guard let event = NSEvent.otherEvent(
-            with: .systemDefined,
-            location: .zero,
-            modifierFlags: [],
-            timestamp: 0,
-            windowNumber: 0,
-            context: nil,
-            subtype: 8,
-            data1: data1,
-            data2: -1
-        )?.cgEvent else { return }
+        guard
+            let event = NSEvent.otherEvent(
+                with: .systemDefined,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                subtype: 8,
+                data1: data1,
+                data2: -1
+            )?.cgEvent
+        else { return }
         event.setIntegerValueField(.eventSourceUserData, value: mediaKeyStamp)
         post(event)
     }
@@ -146,9 +154,10 @@ nonisolated enum EventPoster {
     static func postShiftArrow(_ key: CGKeyCode) {
         let shift: CGKeyCode = 56
         guard let shiftDown = keyEvent(virtualKey: shift, keyDown: true),
-              let down = keyEvent(virtualKey: key, keyDown: true),
-              let up = keyEvent(virtualKey: key, keyDown: false),
-              let shiftUp = keyEvent(virtualKey: shift, keyDown: false) else { return }
+            let down = keyEvent(virtualKey: key, keyDown: true),
+            let up = keyEvent(virtualKey: key, keyDown: false),
+            let shiftUp = keyEvent(virtualKey: shift, keyDown: false)
+        else { return }
         shiftDown.flags = .maskShift
         down.flags = .maskShift
         up.flags = .maskShift
@@ -156,6 +165,21 @@ nonisolated enum EventPoster {
         post(down)
         post(up)
         post(shiftUp)
+    }
+
+    static func postShortcut(_ shortcut: KeyboardShortcut) {
+        guard let down = keyEvent(virtualKey: CGKeyCode(shortcut.keyCode), keyDown: true),
+            let up = keyEvent(virtualKey: CGKeyCode(shortcut.keyCode), keyDown: false)
+        else { return }
+        var flags = CGEventFlags()
+        if shortcut.modifiers.contains(.command) { flags.insert(.maskCommand) }
+        if shortcut.modifiers.contains(.control) { flags.insert(.maskControl) }
+        if shortcut.modifiers.contains(.option) { flags.insert(.maskAlternate) }
+        if shortcut.modifiers.contains(.shift) { flags.insert(.maskShift) }
+        down.flags = flags
+        up.flags = flags
+        post(down)
+        post(up)
     }
 
     static func keyEvent(virtualKey: CGKeyCode, keyDown: Bool) -> CGEvent? {
@@ -172,6 +196,7 @@ nonisolated enum EventPoster {
         let buttons: [(CGMouseButton, CGEventType)] = [
             (.left, .leftMouseUp),
             (.right, .rightMouseUp),
+            (.center, .otherMouseUp),
         ]
         for stateID: CGEventSourceStateID in [.hidSystemState, .combinedSessionState] {
             guard let source = CGEventSource(stateID: stateID) else { continue }
@@ -179,12 +204,14 @@ nonisolated enum EventPoster {
                 source.localEventsSuppressionInterval = 0
             }
             for (button, type) in buttons {
-                guard let event = CGEvent(
-                    mouseEventSource: source,
-                    mouseType: type,
-                    mouseCursorPosition: point,
-                    mouseButton: button
-                ) else { continue }
+                guard
+                    let event = CGEvent(
+                        mouseEventSource: source,
+                        mouseType: type,
+                        mouseCursorPosition: point,
+                        mouseButton: button
+                    )
+                else { continue }
                 event.setIntegerValueField(.mouseEventClickState, value: 0)
                 event.post(tap: .cghidEventTap)
                 event.post(tap: .cgSessionEventTap)
@@ -225,14 +252,16 @@ nonisolated enum EventPoster {
         }
 
         let mask = CGEventMask(1 << CGEventType.mouseMoved.rawValue)
-        guard let port = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .listenOnly,
-            eventsOfInterest: mask,
-            callback: keepAliveTapCallback,
-            userInfo: nil
-        ) else {
+        guard
+            let port = CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .listenOnly,
+                eventsOfInterest: mask,
+                callback: keepAliveTapCallback,
+                userInfo: nil
+            )
+        else {
             state.lock.lock()
             let shouldLog = !state.loggedTapFailure
             state.loggedTapFailure = true

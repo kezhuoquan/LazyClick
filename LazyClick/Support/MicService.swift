@@ -45,7 +45,7 @@ enum MicService {
             }
         case .requiresApproval:
             SMAppService.openSystemSettingsLoginItems()
-            completion(.success("请在「系统设置 → 通用 → 登录项与扩展」中允许懒人点后台服务"))
+            completion(.success("请在「系统设置 → 通用 → 登录项与扩展」中允许\(AppDisplay.name)后台服务"))
         case .notRegistered, .notFound:
             register(service, completion: completion)
         @unknown default:
@@ -61,14 +61,14 @@ enum MicService {
             try service.register()
             if service.status == .requiresApproval {
                 SMAppService.openSystemSettingsLoginItems()
-                completion(.success("请在「系统设置 → 通用 → 登录项与扩展」中允许懒人点后台服务"))
+                completion(.success("请在「系统设置 → 通用 → 登录项与扩展」中允许\(AppDisplay.name)后台服务"))
             } else {
                 completion(.success("语音服务已注册；首次启动可能需要允许后台运行"))
             }
         } catch {
             if service.status == .requiresApproval {
                 SMAppService.openSystemSettingsLoginItems()
-                completion(.success("请在「系统设置 → 通用 → 登录项与扩展」中允许懒人点后台服务"))
+                completion(.success("请在「系统设置 → 通用 → 登录项与扩展」中允许\(AppDisplay.name)后台服务"))
             } else {
                 completion(.failure(MicServiceError.serviceFailed(error.localizedDescription)))
             }

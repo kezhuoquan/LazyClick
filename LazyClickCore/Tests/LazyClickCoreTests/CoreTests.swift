@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import LazyClickCore
 
 @Test func oneControlHasOneFunction() {
@@ -108,7 +109,9 @@ import Testing
 
 @Test func voiceExtractorReadsThisRemoteHandle() {
     let opus: [UInt8] = [0xB8, 0x69, 0xA6]
-    let packet: [UInt8] = [0x42, 0x20, 0x5A, 0x00, 0x66, 0x00, 0x04, 0x00, 0x1B, 0x36, 0x00, 0x00, 0x00, 0x02, 0x00, UInt8(opus.count)] + opus
+    let packet: [UInt8] =
+        [0x42, 0x20, 0x5A, 0x00, 0x66, 0x00, 0x04, 0x00, 0x1B, 0x36, 0x00, 0x00, 0x00, 0x02, 0x00, UInt8(opus.count)]
+        + opus
     var extractor = RemoteVoiceExtractor()
     #expect(extractor.ingest(packet) == [RemoteVoiceFrame(sequence: 0x0002_0000, packet: opus)])
 }
@@ -116,16 +119,18 @@ import Testing
 @Test func voiceExtractorReadsPacketLoggerHex() {
     let line = "2026-07-23 remote 0x0406 RECV 04 00 1b 35 00 07 00 00 00 02 b8 44"
     #expect(RemoteVoiceExtractor.isReceive(line))
-    #expect(RemoteVoiceExtractor.hexBytes(in: line) == [
-        0x04, 0x00, 0x1B, 0x35, 0x00, 0x07, 0x00, 0x00, 0x00, 0x02, 0xB8, 0x44
-    ])
+    #expect(
+        RemoteVoiceExtractor.hexBytes(in: line) == [
+            0x04, 0x00, 0x1B, 0x35, 0x00, 0x07, 0x00, 0x00, 0x00, 0x02, 0xB8, 0x44,
+        ])
 }
 
 @Test func fasterFlicksGainMoreThanSlowMoves() {
     let math = PointerMath(tuning: .standard.withSpeed(1))
     let origin = PointerSample(x: 0.5, y: 0.5)
     guard case .move(let slow) = math.step(from: origin, to: PointerSample(x: 0.512, y: 0.5)),
-          case .move(let fast) = math.step(from: origin, to: PointerSample(x: 0.56, y: 0.5)) else {
+        case .move(let fast) = math.step(from: origin, to: PointerSample(x: 0.56, y: 0.5))
+    else {
         Issue.record("expected moves")
         return
     }
@@ -212,12 +217,12 @@ import Testing
     #expect(stroke?.dx ?? 0 > 0)
 }
 
-@Test func aDoubleTapWithoutASlideDoesNothing() {
+@Test func aDoubleTapWithoutASlideDoubleClicks() {
     var gesture = TouchGesture()
     #expect(gesture.ingest(contact(0.40, 0.40, 1)).isEmpty)
     #expect(gesture.ingest(.lifted(1.08)).isEmpty)
     #expect(gesture.ingest(contact(0.42, 0.41, 1.18)).isEmpty)
-    #expect(gesture.ingest(.lifted(1.26)).isEmpty)
+    #expect(gesture.ingest(.lifted(1.26)) == [.doubleClick])
     #expect(gesture.tick(at: 1.26 + GestureTuning.standard.doubleTapGap + 0.05).isEmpty)
 }
 

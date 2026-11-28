@@ -3,15 +3,20 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
-    <string>zh-Hans</string>
+    <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>懒人点</string>
+    <string>LazyClick</string>
     <key>CFBundleExecutable</key>
     <string>LazyClick</string>
     <key>CFBundleIdentifier</key>
     <string>com.kxq.LazyClick</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+    </array>
     <key>CFBundleName</key>
     <string>LazyClick</string>
     <key>CFBundlePackageType</key>
@@ -28,11 +33,13 @@
     <string>15.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>LazyClick needs access to Siri Remote connection status and battery level.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>懒人点要读取遥控器麦克风，把你说的话写进当前文本框。</string>
+    <string>LazyClick uses the remote microphone to dictate into the current text field.</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>懒人点要把遥控器里的话识别成文字。</string>
+    <string>LazyClick uses speech recognition to turn your voice from the remote into text.</string>
 </dict>
 </plist>

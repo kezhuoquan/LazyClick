@@ -30,6 +30,8 @@ public enum SurfaceEffect: Equatable, Sendable {
     case drag(DragStroke)
     /// A single left click, posted only after a tap is known not to be a double-tap.
     case click
+    /// A double left click, posted when the second qualifying tap lifts.
+    case doubleClick
 }
 
 /// Finger-space scroll. Positive `dx` is a finger moving right; positive `dy` is a finger moving up.
@@ -156,11 +158,12 @@ public struct GestureTuning: Equatable, Sendable {
 /// Single-finger gestures for the remote's small touch surface.
 ///
 /// A slide moves the pointer. A quick tap followed by a second contact that
-/// slides scrolls, and the pointer stays put. Holding the drag modifier and
-/// sliding holds the left mouse button. Lifting the finger does not release it
-/// while the modifier stays down, so a selection can continue. A lone tap becomes
-/// a left click only after the double-tap window passes, so it cannot steal a scroll.
-/// A physical button other than that modifier locks the pointer until the finger lifts.
+/// slides scrolls, and the pointer stays put. Two qualifying taps emit a double
+/// click when the second tap lifts. Holding the drag modifier and sliding holds
+/// the left mouse button. Lifting the finger does not release it while the modifier
+/// stays down, so a selection can continue. A lone tap becomes a left click only
+/// after the double-tap window passes, so it cannot steal a scroll. A physical
+/// button other than that modifier locks the pointer until the finger lifts.
 public struct TouchGesture: Sendable {
     public private(set) var hasMomentum = false
     public private(set) var hasDeferredClick = false
@@ -304,10 +307,11 @@ public struct TouchGesture: Sendable {
             return effects
         }
         if case .pending(let tap) = phase,
-           sample.time - tap.liftedAt <= tuning.doubleTapGap,
-           distance(tap.at, sample) <= tuning.doubleTapDistance {
+            sample.time - tap.liftedAt <= tuning.doubleTapGap,
+            distance(tap.at, sample) <= tuning.doubleTapDistance
+        {
             hasDeferredClick = false
-            phase = .armed(sample)
+            phase = .armed(Armed(origin: sample))
             return effects
         }
         let click = resolveDeferredClick(at: sample.time, immediate: true)
@@ -319,16 +323,23 @@ public struct TouchGesture: Sendable {
         switch phase {
         case .ignoring, .idle, .pending:
             return []
-        case .armed(let origin):
-            guard distance(origin, sample) >= tuning.scrollCommit else { return [] }
-            let locked = axis(from: origin, to: sample)
-            let delta = scrollDelta(from: origin, to: sample, axis: locked)
-            let dt = clampedDelta(sample.time - origin.time)
-            phase = .scrolling(ScrollSession(
-                last: sample,
-                axis: locked,
-                velocity: PointerDelta(dx: delta.dx / dt, dy: delta.dy / dt)
-            ))
+        case .armed(var armed):
+            let travel = distance(armed.origin, sample)
+            let held = sample.time - armed.origin.time
+            if travel > tuning.tapTravel || held > tuning.tapDuration {
+                armed.couldBeDoubleTap = false
+            }
+            phase = .armed(armed)
+            guard travel >= tuning.scrollCommit else { return [] }
+            let locked = axis(from: armed.origin, to: sample)
+            let delta = scrollDelta(from: armed.origin, to: sample, axis: locked)
+            let dt = clampedDelta(sample.time - armed.origin.time)
+            phase = .scrolling(
+                ScrollSession(
+                    last: sample,
+                    axis: locked,
+                    velocity: PointerDelta(dx: delta.dx / dt, dy: delta.dy / dt)
+                ))
             return [.scroll(ScrollStroke(dx: delta.dx, dy: delta.dy, phase: .began))]
         case .moving(var tracking):
             if tracking.couldBeTap {
@@ -424,18 +435,26 @@ public struct TouchGesture: Sendable {
         switch phase {
         case .moving(let tracking):
             if tracking.couldBeTap,
-               let previous,
-               previous.time - tracking.origin.time <= tuning.tapDuration,
-               distance(tracking.origin, previous) <= tuning.tapTravel {
+                let previous,
+                previous.time - tracking.origin.time <= tuning.tapDuration,
+                distance(tracking.origin, previous) <= tuning.tapTravel
+            {
                 phase = .pending(Tap(at: tracking.origin, liftedAt: time))
                 hasDeferredClick = true
                 return []
             }
             phase = .idle
             return []
-        case .armed:
+        case .armed(let armed):
             phase = .idle
-            return []
+            guard armed.couldBeDoubleTap,
+                let previous,
+                time - armed.origin.time <= tuning.tapDuration,
+                distance(armed.origin, previous) <= tuning.tapTravel
+            else {
+                return []
+            }
+            return [.doubleClick]
         case .scrolling(let session):
             phase = .idle
             return endScroll(session, at: time, inertia: true)
@@ -549,7 +568,7 @@ public struct TouchGesture: Sendable {
         case idle
         case moving(Tracking)
         case pending(Tap)
-        case armed(TouchContact)
+        case armed(Armed)
         case scrolling(ScrollSession)
         case dragging(DragSession)
         case ignoring
@@ -564,6 +583,11 @@ public struct TouchGesture: Sendable {
     private struct Tap {
         var at: TouchContact
         var liftedAt: TimeInterval
+    }
+
+    private struct Armed {
+        var origin: TouchContact
+        var couldBeDoubleTap = true
     }
 
     private struct ScrollSession {

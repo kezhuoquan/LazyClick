@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1f2026" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="LazyClick 懒人点：用 Apple TV 遥控器 A2854 控制 Mac。单指触控、自定义按键、App 专属映射与 Siri 语音输入。">
+  <meta property="og:title" content="LazyClick 懒人点 — 用 Apple TV 遥控器控制 Mac">
+  <meta property="og:description" content="触摸面模拟鼠标，实体键映射鼠标、快捷键、媒体控制和语音输入。">
+  <meta property="og:type" content="website">
+  <title>LazyClick 懒人点 — 用 Apple TV 遥控器控制 Mac</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-remote" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M10.5 1.75h3c1.93 0 3.5 1.57 3.5 3.5v13.5c0 1.93-1.57 3.5-3.5 3.5h-3c-1.93 0-3.5-1.57-3.5-3.5V5.25c0-1.93 1.57-3.5 3.5-3.5ZM12 4.6c1.33 0 2.4 1.07 2.4 2.4s-1.07 2.4-2.4 2.4S9.6 8.33 9.6 7s1.07-2.4 2.4-2.4Zm0 1c.77 0 1.4.63 1.4 1.4s-.63 1.4-1.4 1.4-1.4-.63-1.4-1.4.63-1.4 1.4-1.4Zm0 6.6c.44 0 .8.36.8.8s-.36.8-.8.8-.8-.36-.8-.8.36-.8.8-.8Z"></path>
+    </symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24">
+      <path d="M5 12h14M13 6l6 6-6 6"></path>
+    </symbol>
+    <symbol id="icon-github" viewBox="0 0 24 24">
+      <path d="M15 22v-3.9c.04-1-.35-1.96-1.1-2.6 3.6-.4 7.1-1.8 7.1-7.7 0-1.7-.6-3.1-1.6-4.2.2-.4.7-2-.1-4.1 0 0-1.3-.4-4.4 1.6a15 15 0 0 0-8 0C3.8-.7 2.5-.3 2.5-.3c-.8 2.1-.3 3.7-.1 4.1a6.1 6.1 0 0 0-1.6 4.2c0 5.9 3.5 7.3 7.1 7.7-.7.6-1.1 1.5-1.1 2.6V22"></path>
+      <path d="M6.8 18.2c-3 .9-3-1.4-4.2-1.7"></path>
+    </symbol>
+    <symbol id="icon-keyboard" viewBox="0 0 24 24">
+      <rect x="2" y="5" width="20" height="14" rx="3"></rect>
+      <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"></path>
+    </symbol>
+    <symbol id="icon-sliders" viewBox="0 0 24 24">
+      <path d="M4 7h7M15 7h5M4 17h3M11 17h9"></path>
+      <circle cx="13" cy="7" r="2"></circle>
+      <circle cx="9" cy="17" r="2"></circle>
+    </symbol>
+    <symbol id="icon-gear" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"></path>
+    </symbol>
+    <symbol id="icon-hand" viewBox="0 0 24 24">
+      <path d="M8 11V5a2 2 0 0 1 4 0v5-7a2 2 0 0 1 4 0v7-5a2 2 0 0 1 4 0v8c0 5-2.5 8-7 8-3 0-5-1.5-6.5-4L3 11.5A2 2 0 0 1 6.5 9L8 11Z"></path>
+    </symbol>
+    <symbol id="icon-cursor" viewBox="0 0 24 24">
+      <path d="m5 3 14 9-6.5 1.5L9 20 5 3Z"></path>
+    </symbol>
+    <symbol id="icon-command" viewBox="0 0 24 24">
+      <path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6Z"></path>
+    </symbol>
+    <symbol id="icon-app" viewBox="0 0 24 24">
+      <rect x="3" y="3" width="7" height="7" rx="2"></rect>
+      <rect x="14" y="3" width="7" height="7" rx="2"></rect>
+      <rect x="3" y="14" width="7" height="7" rx="2"></rect>
+      <rect x="14" y="14" width="7" height="7" rx="2"></rect>
+    </symbol>
+    <symbol id="icon-text" viewBox="0 0 24 24">
+      <path d="M4 6V4h16v2M9 20h6M12 4v16"></path>
+    </symbol>
+    <symbol id="icon-mic" viewBox="0 0 24 24">
+      <rect x="8" y="2" width="8" height="13" rx="4"></rect>
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"></path>
+    </symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24">
+      <rect x="2" y="4" width="20" height="16" rx="3"></rect>
+      <path d="M2 8h20M6 6h.01M9 6h.01"></path>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24">
+      <path d="m5 12 4 4L19 6"></path>
+    </symbol>
+    <symbol id="icon-bluetooth" viewBox="0 0 24 24">
+      <path d="m7 7 10 10-5 4V3l5 4L7 17"></path>
+    </symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
+    </symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"></path>
+      <path d="m9 12 2 2 4-5"></path>
+    </symbol>
+    <symbol id="icon-battery" viewBox="0 0 28 24">
+      <rect x="2" y="6" width="21" height="12" rx="3"></rect>
+      <path d="M25 10v4"></path>
+      <rect class="battery-fill" x="5" y="9" width="13" height="6" rx="1"></rect>
+    </symbol>
+    <symbol id="icon-power" viewBox="0 0 24 24">
+      <path d="M12 2v10M6.3 5.7a8 8 0 1 0 11.4 0"></path>
+    </symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24">
+      <path d="m4 5 10 7-10 7V5Z"></path>
+      <path d="M17 5v14M21 5v14"></path>
+    </symbol>
+    <symbol id="icon-mute" viewBox="0 0 24 24">
+      <path d="M11 5 6 9H2v6h4l5 4V5Z"></path>
+      <path d="m16 20 6-16"></path>
+    </symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></symbol>
+    <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14"></path></symbol>
+    <symbol id="icon-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></symbol>
+    <symbol id="icon-tv" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"></rect></symbol>
+  </svg>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="LazyClick 懒人点首页">
+        <span class="brand-mark"><svg><use href="#icon-remote"></use></svg></span>
+        <span class="brand-name">LazyClick</span>
+        <span class="brand-divider"></span>
+        <span class="brand-cn">懒人点</span>
+      </a>
+      <nav class="site-nav" aria-label="网页导航">
+        <a href="#features">功能</a>
+        <a href="#gestures">手势</a>
+        <a href="#mapping">按键映射</a>
+        <a href="#quickstart">快速开始</a>
+      </nav>
+      <a class="github-link" href="https://github.com/kezhuoquan/LazyClick" target="_blank" rel="noreferrer">
+        <svg><use href="#icon-github"></use></svg>
+        <span>GitHub</span>
+        <span class="external-mark" aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="status-dot"></span>为 macOS 与 Siri Remote 打造</div>
+          <h1>一只遥控器，<br>也能掌控 <span>Mac。</span></h1>
+          <p class="hero-description">懒人点让 Apple TV 遥控器成为你的 Mac 控制器。移动指针、点击滚动、执行快捷键，甚至按住说话——不用回到键盘前。</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#quickstart">开始使用<svg><use href="#icon-arrow"></use></svg></a>
+            <a class="button button-secondary" href="#features">探索功能</a>
+          </div>
+          <ul class="hero-meta" aria-label="运行要求">
+            <li><svg><use href="#icon-check"></use></svg>macOS 15+</li>
+            <li><svg><use href="#icon-check"></use></svg>Siri Remote A2854</li>
+            <li><svg><use href="#icon-check"></use></svg>原生 Swift</li>
+          </ul>
+        </div>
+
+        <div class="app-preview" aria-label="懒人点设置窗口交互预览">
+          <div class="window-titlebar" aria-hidden="true">
+            <span class="traffic red"></span><span class="traffic yellow"></span><span class="traffic green"></span>
+          </div>
+          <div class="window-layout">
+            <aside class="preview-sidebar">
+              <div class="preview-product">
+                <span class="preview-product-icon"><svg><use href="#icon-remote"></use></svg></span>
+                <div><strong>懒人点</strong><span>用 Apple TV 遥控器<br>控制这台 Mac</span></div>
+              </div>
+              <div class="preview-nav" aria-label="设置页面预览">
+                <div class="selected"><svg><use href="#icon-keyboard"></use></svg>按键</div>
+                <div><svg><use href="#icon-sliders"></use></svg>全局控制</div>
+                <div><svg><use href="#icon-gear"></use></svg>通用</div>
+              </div>
+              <div class="preview-device">
+                <div class="device-heading"><svg><use href="#icon-remote"></use></svg><strong>Siri Remote</strong></div>
+                <span>A2854</span>
+                <div class="battery-line"><svg><use href="#icon-battery"></use></svg><span id="preview-device-status">82% · 已连接</span></div>
+              </div>
+            </aside>
+            <div class="preview-main">
+              <div class="preview-topbar">
+                <strong>按键</strong>
+                <label class="enable-control">启用懒人点
+                  <input id="preview-enabled" type="checkbox" checked>
+                  <span class="switch" aria-hidden="true"></span>
+                </label>
+              </div>
+              <div class="preview-toolbar">
+                <div class="segmented" aria-label="当前配置范围"><span class="active">全局</span><span>App 专属</span></div>
+                <span class="modifier-label">修饰键 · 静音</span>
+              </div>
+              <div class="mapping-workspace">
+                <div class="remote-stage">
+                  <div class="remote" id="demo-remote" role="group" aria-label="可点击的 Siri Remote 默认映射演示">
+                    <div class="remote-face">
+                      <button class="remote-key power-key" style="--x:74.0964%;--y:4.2882%;--size:18.0723%;--icon:40%" data-control="power" aria-label="电源" aria-pressed="false"><svg><use href="#icon-power"></use></svg></button>
+                      <div class="clickpad" aria-hidden="true"></div>
+                      <button class="remote-key ring-key ring-up" style="--x:45.1807%;--y:10.9777%;--size:16.8675%" data-control="ringUp" aria-label="方向上" aria-pressed="false"></button>
+                      <button class="remote-key ring-key ring-right" style="--x:76.5060%;--y:19.8971%;--size:16.8675%" data-control="ringRight" aria-label="方向右" aria-pressed="false"></button>
+                      <button class="remote-key ring-key ring-down" style="--x:45.1807%;--y:28.8100%;--size:16.8675%" data-control="ringDown" aria-label="方向下" aria-pressed="false"></button>
+                      <button class="remote-key ring-key ring-left" style="--x:13.8551%;--y:19.8971%;--size:16.8675%" data-control="ringLeft" aria-label="方向左" aria-pressed="false"></button>
+                      <button class="remote-key center-key" style="--x:45.1807%;--y:19.8971%;--size:46.9880%" data-control="center" aria-label="中间键" aria-pressed="false"></button>
+                      <button class="remote-key labeled-key" style="--x:24.6980%;--y:38.5935%;--size:32.5301%;--icon:31.4815%" data-control="back" aria-label="返回" aria-pressed="false"><svg><use href="#icon-chevron-left"></use></svg></button>
+                      <button class="remote-key labeled-key" style="--x:65.6627%;--y:38.5935%;--size:32.5301%;--icon:35.1852%" data-control="tv" aria-label="电视" aria-pressed="false"><svg><use href="#icon-tv"></use></svg></button>
+                      <button class="remote-key labeled-key" style="--x:24.6980%;--y:49.5712%;--size:32.5301%;--icon:31.4815%" data-control="playPause" aria-label="播放或暂停" aria-pressed="false"><svg><use href="#icon-play"></use></svg></button>
+                      <button class="remote-key labeled-key" style="--x:24.6980%;--y:60.5489%;--size:32.5301%;--icon:37.0370%" data-control="mute" aria-label="静音，当前修饰键" aria-pressed="false"><svg><use href="#icon-mute"></use></svg></button>
+                      <div class="volume-rocker">
+                        <button class="volume-up" data-control="volumeUp" aria-label="音量加" aria-pressed="false"><svg><use href="#icon-plus"></use></svg></button>
+                        <span></span>
+                        <button class="volume-down is-selected" data-control="volumeDown" aria-label="音量减" aria-pressed="true"><svg><use href="#icon-minus"></use></svg></button>
+                      </div>
+                    </div>
+                    <button class="siri-key" data-control="siri" aria-label="Siri" aria-pressed="false"></button>
+                  </div>
+                  <p>点击按键，查看默认映射</p>
+                </div>
+                <div class="mapping-details" aria-live="polite">
+                  <div class="mapping-heading"><span>当前按键</span><h3 id="mapping-control">音量减</h3></div>
+                  <div class="mapping-group">
+                    <span class="mapping-label">单按</span>
+                    <div class="mapping-action"><svg><use href="#icon-command"></use></svg><strong id="mapping-primary">音量降低</strong></div>
+                  </div>
+                  <div class="mapping-group">
+                    <span class="mapping-label" id="mapping-secondary-label">静音 + 音量减</span>
+                    <div class="mapping-action"><svg><use href="#icon-command"></use></svg><strong id="mapping-secondary">屏幕亮度降低</strong></div>
+                  </div>
+                  <div class="mapping-note"><span class="status-dot"></span><span id="mapping-note">全局配置 · 自动保存</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="hero-facts page-width" aria-label="功能概览">
+        <div><strong>5</strong><span>种全局单指手势</span></div>
+        <div><strong>13</strong><span>个可配置实体按键</span></div>
+        <div><strong>3</strong><span>种 App 专属映射状态</span></div>
+        <div><strong>1</strong><span>个修饰键，扩展更多可能</span></div>
+      </div>
+    </section>
+
+    <section class="section features-section" id="features">
+      <div class="page-width">
+        <div class="section-heading">
+          <span class="section-kicker">为日常操作而生</span>
+          <h2>不只是模拟鼠标。</h2>
+          <p>从移动到听写，从全局习惯到 App 专属操作，把常用的 Mac 控制自然地带到遥控器上。</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card feature-touch">
+            <div class="feature-icon"><svg><use href="#icon-hand"></use></svg></div>
+            <h3>单指，就能完成</h3>
+            <p>滑动移动指针，轻点单击或双击，点两下后按住滑动即可惯性滚动。无需学习多指组合。</p>
+            <div class="touch-illustration" aria-hidden="true">
+              <span class="touch-ring ring-one"></span><span class="touch-ring ring-two"></span>
+              <svg class="touch-cursor"><use href="#icon-cursor"></use></svg>
+              <span class="touch-path"></span>
+            </div>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon"><svg><use href="#icon-command"></use></svg></div>
+            <h3>单按与组合，自由定义</h3>
+            <p>鼠标、键盘、常用快捷键、媒体和亮度都能映射。默认静音键兼作修饰键，按住即可组合或拖拽。</p>
+            <div class="key-combo" aria-label="静音加方向键扩展选区">
+              <kbd>静音</kbd><span>+</span><kbd>↑</kbd><span class="combo-result">⇧ ↑</span>
+            </div>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon"><svg><use href="#icon-app"></use></svg></div>
+            <h3>每个 App，各有习惯</h3>
+            <p>跟随全局、自定义功能或明确无操作。切换前台应用时，自动使用对应的按键配置。</p>
+            <div class="profile-list" aria-hidden="true">
+              <div><span class="app-glyph blue">⌘</span><span>全局配置</span><small>默认行为</small></div>
+              <div><span class="app-glyph violet">T</span><span>文本编辑器</span><small>专属映射</small></div>
+              <div><span class="app-glyph orange">♪</span><span>音乐</span><small>跟随全局</small></div>
+            </div>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon"><svg><use href="#icon-text"></use></svg></div>
+            <h3>进入输入框，自动懂编辑</h3>
+            <p>方向键移动光标，中间键回车，返回键删除。离开输入框后恢复普通映射，组合键始终有效。</p>
+            <div class="text-demo" aria-hidden="true"><span>让操作更轻松</span><i></i><kbd>Return</kbd></div>
+          </article>
+          <article class="feature-card feature-voice">
+            <div class="voice-copy">
+              <div class="feature-icon"><svg><use href="#icon-mic"></use></svg></div>
+              <h3>按住 Siri，直接说话</h3>
+              <p>遥控器麦克风自动切换为系统听写输入，松开后结束并切回原来的麦克风。Opus 音频由 macOS 原生解码。</p>
+              <span class="inline-note">需要在「通用」中安装语音组件</span>
+            </div>
+            <div class="waveform" aria-hidden="true">
+              <i style="--h:20%"></i><i style="--h:38%"></i><i style="--h:64%"></i><i style="--h:42%"></i><i style="--h:82%"></i><i style="--h:100%"></i><i style="--h:72%"></i><i style="--h:46%"></i><i style="--h:78%"></i><i style="--h:54%"></i><i style="--h:30%"></i><i style="--h:18%"></i>
+            </div>
+          </article>
+          <article class="feature-card feature-system">
+            <div class="feature-icon"><svg><use href="#icon-menu"></use></svg></div>
+            <h3>安静地融入 macOS</h3>
+            <p>菜单栏查看连接与当前 App，支持电量、开机启动和睡眠唤醒恢复。简体中文显示「懒人点」，其他语言显示「LazyClick」。</p>
+            <div class="menu-popover" aria-hidden="true">
+              <div><span>启用懒人点</span><span class="tiny-check">✓</span></div>
+              <div><span>设置…</span><small>⌘,</small></div>
+              <hr>
+              <div class="menu-status"><span class="status-dot"></span><span>Siri Remote · 82%</span></div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section gestures-section" id="gestures">
+      <div class="page-width split-layout">
+        <div class="section-heading sticky-heading">
+          <span class="section-kicker">全局单指手势</span>
+          <h2>熟悉的动作，<br>一致的反馈。</h2>
+          <p>手势在所有 App 中保持一致，不会被专属配置覆盖。单击、双击和滚动经过协调，不会互相抢触发。</p>
+          <span class="inline-note">拖拽时抬指换位，还能继续选择</span>
+        </div>
+        <div class="gesture-list">
+          <article class="gesture-row">
+            <span class="gesture-number">01</span><div class="gesture-icon"><svg><use href="#icon-hand"></use></svg></div>
+            <div><h3>单指滑动</h3><p>移动鼠标指针，速度可按习惯调整</p></div><span class="gesture-result">移动</span>
+          </article>
+          <article class="gesture-row">
+            <span class="gesture-number">02</span><div class="gesture-icon"><svg><use href="#icon-cursor"></use></svg></div>
+            <div><h3>轻点一下并抬起</h3><p>等待双击间隔确认后，执行鼠标左键单击</p></div><span class="gesture-result">单击</span>
+          </article>
+          <article class="gesture-row">
+            <span class="gesture-number">03</span><div class="gesture-icon"><svg><use href="#icon-cursor"></use></svg></div>
+            <div><h3>快速轻点两下</h3><p>第二下也抬起，只执行一次鼠标左键双击</p></div><span class="gesture-result">双击</span>
+          </article>
+          <article class="gesture-row">
+            <span class="gesture-number">04</span><div class="gesture-icon"><svg><use href="#icon-sliders"></use></svg></div>
+            <div><h3>点两下，第二下按住滑动</h3><p>上下或左右滚动，支持惯性与自然滚动方向</p></div><span class="gesture-result">滚动</span>
+          </article>
+          <article class="gesture-row">
+            <span class="gesture-number">05</span><div class="gesture-icon"><svg><use href="#icon-command"></use></svg></div>
+            <div><h3>按住修饰键并滑动</h3><p>按住鼠标左键拖拽，松开修饰键才结束</p></div><span class="gesture-result">拖拽</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section mapping-section" id="mapping">
+      <div class="page-width">
+        <div class="section-heading centered-heading">
+          <span class="section-kicker">你的遥控器，你的规则</span>
+          <h2>一个按键，不止一种用途。</h2>
+          <p>在设置窗口点击遥控器图上的按键，就能分别设置单按与组合。自定义快捷键直接用 Mac 键盘录制。</p>
+        </div>
+        <div class="action-catalog" aria-label="可映射功能分类">
+          <div><svg><use href="#icon-cursor"></use></svg><strong>鼠标</strong><span>点击 · 右键 · 滚动</span></div>
+          <div><svg><use href="#icon-keyboard"></use></svg><strong>键盘</strong><span>回车 · 方向 · 翻页</span></div>
+          <div><svg><use href="#icon-command"></use></svg><strong>快捷键</strong><span>复制 · 截屏 · 自定义</span></div>
+          <div><svg><use href="#icon-play"></use></svg><strong>媒体</strong><span>播放 · 音量 · 亮度</span></div>
+          <div><svg><use href="#icon-mic"></use></svg><strong>语音</strong><span>按住听写 · 松开结束</span></div>
+        </div>
+        <div class="scope-explainer">
+          <div class="scope-copy">
+            <span class="mini-label">APP 专属映射</span>
+            <h3>该继承，还是例外？<br>每个按键都能决定。</h3>
+            <p>为正在运行的 App 添加专属配置，无需复制整套规则。不需要的输入也可以明确屏蔽。</p>
+          </div>
+          <div class="scope-states">
+            <div><span class="state-icon inherit"><svg><use href="#icon-arrow"></use></svg></span><span><strong>跟随全局</strong><small>没有覆盖，使用全局功能</small></span><span class="state-badge">默认</span></div>
+            <div><span class="state-icon custom"><svg><use href="#icon-sliders"></use></svg></span><span><strong>自定义功能</strong><small>仅当前 App 使用自己的功能</small></span><span class="state-badge blue">专属</span></div>
+            <div><span class="state-icon disabled"><svg><use href="#icon-power"></use></svg></span><span><strong>无操作</strong><small>明确屏蔽，不继承全局功能</small></span><span class="state-badge">关闭</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section quickstart-section" id="quickstart">
+      <div class="page-width">
+        <div class="section-heading">
+          <span class="section-kicker">从遥控器到 Mac</span>
+          <h2>几分钟，开始使用。</h2>
+          <p>LazyClick 完全由 Swift Package Manager 管理，不需要 Xcode 工程。</p>
+        </div>
+        <div class="quickstart-grid">
+          <div class="setup-steps">
+            <article><span class="step-number">1</span><div><h3>配对 Siri Remote</h3><p>同时按住返回键和音量加键约 5 秒，在 macOS「系统设置 → 蓝牙」中连接。</p><span class="step-note">输入框编辑状态下，请先退出编辑再配对</span></div></article>
+            <article><span class="step-number">2</span><div><h3>授予必要权限</h3><p>macOS 27.0–27.2 显示「设备控制与数据访问」，其他版本保留输入监控和辅助功能；读取电量还需要蓝牙权限。设置窗口会按系统版本展示对应入口。</p><span class="step-note">权限名称随系统版本调整，入口直达系统设置</span></div></article>
+            <article><span class="step-number">3</span><div><h3>构建并打开</h3><p>App 运行需要 macOS 15.0+；打包需要 Swift 6.2+ 和 Xcode 27+ 的图标编译工具。</p><a href="https://github.com/kezhuoquan/LazyClick#从源码构建" target="_blank" rel="noreferrer">查看完整构建说明 <span aria-hidden="true">↗</span></a></div></article>
+          </div>
+          <div class="code-card">
+            <div class="code-card-top"><span><i></i>Terminal</span><button id="copy-command" type="button" aria-label="复制构建命令"><svg><use href="#icon-copy"></use></svg><span>复制</span></button></div>
+            <pre><code id="build-command">git clone https://github.com/kezhuoquan/LazyClick.git
+cd LazyClick
+make app
+open build/LazyClick.app</code></pre>
+            <div class="requirements"><span><svg><use href="#icon-check"></use></svg>SwiftPM</span><span><svg><use href="#icon-check"></use></svg>本地构建</span><span><svg><use href="#icon-shield"></use></svg>权限透明</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing-section">
+      <div class="page-width closing-card">
+        <div class="closing-mark"><svg><use href="#icon-remote"></use></svg></div>
+        <span class="section-kicker">LazyClick · 懒人点</span>
+        <h2>离开键盘，也能继续掌控。</h2>
+        <p>让 Apple TV 遥控器在客厅之外，也有一块用武之地。</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="https://github.com/kezhuoquan/LazyClick" target="_blank" rel="noreferrer"><svg><use href="#icon-github"></use></svg>在 GitHub 查看</a>
+          <a class="button button-secondary" href="https://github.com/kezhuoquan/LazyClick/blob/main/README.md" target="_blank" rel="noreferrer">阅读使用说明</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="page-width footer-inner">
+      <div class="footer-brand"><span class="brand-mark"><svg><use href="#icon-remote"></use></svg></span><div><strong>LazyClick</strong><span>用 Apple TV 遥控器控制这台 Mac</span></div></div>
+      <div class="footer-links"><a href="#features">功能</a><a href="#gestures">手势</a><a href="#quickstart">构建</a><a href="https://github.com/kezhuoquan/LazyClick" target="_blank" rel="noreferrer">GitHub ↗</a></div>
+      <p>为 macOS 精心打造。</p>
+    </div>
+  </footer>
+</body>
+</html>

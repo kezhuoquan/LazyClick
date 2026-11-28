@@ -8,6 +8,7 @@ struct HIDStatus: Equatable {
     var connection: AppModel.ConnectionState
     var seized: Bool
     var inputMonitoringGranted: Bool
+    var productID: Int? = nil
 }
 
 @MainActor
@@ -22,6 +23,7 @@ final class HIDSession {
     private var edges = ButtonEdgeTracker()
     private var loggedUnknown: Set<HIDUsage> = []
     private var productName = "Siri Remote"
+    private var productID: Int?
     private var seizedAny = false
 
     func start() {
@@ -32,7 +34,7 @@ final class HIDSession {
         let matching: [[String: Any]] = [0x01, 0x07, 0x09, 0x0C, 0x0D, 0x0B, 0xFF00].map { page in
             [
                 kIOHIDVendorIDKey: RemoteIdentity.appleVendorID,
-                kIOHIDPrimaryUsagePageKey: page
+                kIOHIDPrimaryUsagePageKey: page,
             ]
         }
         IOHIDManagerSetDeviceMatchingMultiple(manager, matching as CFArray)
@@ -73,6 +75,7 @@ final class HIDSession {
         }
         manager = nil
         seizedAny = false
+        productID = nil
         edges.reset()
     }
 
@@ -103,7 +106,8 @@ final class HIDSession {
         let page = IOHIDDeviceGetProperty(device, kIOHIDPrimaryUsagePageKey as CFString) as? Int ?? -1
         let wantsSeize = page != 0x20
         var seized = false
-        var result = IOHIDDeviceOpen(device, IOOptionBits(wantsSeize ? kIOHIDOptionsTypeSeizeDevice : kIOHIDOptionsTypeNone))
+        var result = IOHIDDeviceOpen(
+            device, IOOptionBits(wantsSeize ? kIOHIDOptionsTypeSeizeDevice : kIOHIDOptionsTypeNone))
         if result == kIOReturnSuccess {
             seized = wantsSeize
         } else if wantsSeize {
@@ -117,6 +121,7 @@ final class HIDSession {
         IOHIDDeviceRegisterInputValueCallback(device, hidValueReceived, Unmanaged.passUnretained(self).toOpaque())
         IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         devices[key] = device
+        productID = product
         if seized { seizedAny = true }
         if !name.isEmpty { productName = name }
         log.info("opened \(name, privacy: .public) page \(page) seized \(seized)")
@@ -131,6 +136,7 @@ final class HIDSession {
         IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
         if devices.isEmpty {
             seizedAny = false
+            productID = nil
             edges.reset()
         }
         publish()
@@ -138,7 +144,13 @@ final class HIDSession {
 
     private func publish() {
         let connection: AppModel.ConnectionState = devices.isEmpty ? .searching : .connected(name: productName)
-        onStatus?(HIDStatus(connection: connection, seized: seizedAny, inputMonitoringGranted: true))
+        onStatus?(
+            HIDStatus(
+                connection: connection,
+                seized: seizedAny,
+                inputMonitoringGranted: true,
+                productID: productID
+            ))
     }
 
     private func ingest(_ value: IOHIDValue) {
@@ -160,17 +172,23 @@ final class HIDSession {
     }
 }
 
-nonisolated private func hidDeviceAdded(context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?, device: IOHIDDevice) {
+nonisolated private func hidDeviceAdded(
+    context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?, device: IOHIDDevice
+) {
     guard let context else { return }
     Unmanaged<HIDSession>.fromOpaque(context).takeUnretainedValue().added(device)
 }
 
-nonisolated private func hidDeviceRemoved(context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?, device: IOHIDDevice) {
+nonisolated private func hidDeviceRemoved(
+    context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?, device: IOHIDDevice
+) {
     guard let context else { return }
     Unmanaged<HIDSession>.fromOpaque(context).takeUnretainedValue().removed(device)
 }
 
-nonisolated private func hidValueReceived(context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?, value: IOHIDValue) {
+nonisolated private func hidValueReceived(
+    context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?, value: IOHIDValue
+) {
     guard let context else { return }
     Unmanaged<HIDSession>.fromOpaque(context).takeUnretainedValue().received(value)
 }

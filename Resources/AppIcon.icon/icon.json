@@ -1,0 +1,74 @@
+{
+  "features": [
+    "refractivity",
+    "specular-location"
+  ],
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.20000,0.57000,1.00000,1.00000",
+          "extended-srgb:0.00000,0.28500,0.78000,1.00000"
+        ],
+        "orientation": {
+          "start": { "x": 0.15, "y": 0 },
+          "stop": { "x": 0.85, "y": 1 }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.02000,0.04500,0.09000,1.00000",
+          "extended-srgb:0.05500,0.12500,0.23000,1.00000"
+        ],
+        "orientation": {
+          "start": { "x": 0.15, "y": 0 },
+          "stop": { "x": 0.85, "y": 1 }
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Remote",
+      "layers": [
+        {
+          "name": "Remote",
+          "image-name": "Remote.svg",
+          "fill-specializations": [
+            {
+              "value": { "solid": "extended-srgb:0.98000,0.99000,1.00000,1.00000" }
+            },
+            {
+              "appearance": "dark",
+              "value": { "solid": "extended-srgb:0.90000,0.96000,1.00000,1.00000" }
+            }
+          ],
+          "glass": true
+        }
+      ],
+      "lighting": "combined",
+      "specular": true,
+      "specular-highlight-placement": "inside",
+      "blur-material": 0.16,
+      "refractivity": { "enabled": true, "strength": 0.1, "depth": 0.08 },
+      "translucency": { "enabled": true, "value": 0.04 },
+      "shadow-specializations": [
+        {
+          "value": { "kind": "neutral", "opacity": 0.26 }
+        },
+        {
+          "appearance": "dark",
+          "value": { "kind": "neutral", "opacity": 0.44 }
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

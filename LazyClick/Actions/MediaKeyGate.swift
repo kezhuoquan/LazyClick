@@ -2,8 +2,8 @@ import AppKit
 import CoreGraphics
 import Foundation
 import LazyClickCore
-import os
 import QuartzCore
+import os
 
 nonisolated extension RemoteControl {
     /// System media-key code, when this control is one the OS would otherwise handle.
@@ -28,33 +28,29 @@ nonisolated extension RemoteControl {
     }
 }
 
-/// Keeps play, mute, and volume from firing while they are held as the drag modifier.
+/// Keeps system play, mute, and volume events from firing alongside remote mappings.
 ///
-/// The system emits those functions on key-down, before a hold can be recognized,
-/// so matching events are swallowed immediately. A quick tap is replayed on release.
-/// A keyboard key of the same kind is replayed if the remote does not claim it.
+/// The modifier is claimed on key-down. Other media controls are claimed while it
+/// is held, so a chord never also performs the second key's original media function.
+/// Possible keyboard events are delayed briefly and replayed if the remote does not
+/// claim them. Events posted by LazyClick itself carry a stamp and always pass.
 nonisolated final class MediaKeyGate: @unchecked Sendable {
     private let log = Logger(subsystem: "com.kxq.LazyClick", category: "mediakey")
     private let lock = NSLock()
-    private var modifier: RemoteControl?
+    private var suppression = MediaKeySuppression()
     private var running = false
-    private var claimed = false
     private var holdStart: TimeInterval?
-    private var discardUntil = 0.0
-    private var generation = 0
-    private var pending: [CGEvent] = []
+    private var pending: [RemoteControl: [CGEvent]] = [:]
     private var tapPort: CFMachPort?
     private var tapSource: CFRunLoopSource?
     private var loggedTapFailure = false
 
     func setModifier(_ control: RemoteControl?) {
         lock.lock()
-        modifier = control
-        generation += 1
+        suppression.setModifier(control)
         pending.removeAll()
-        claimed = false
         holdStart = nil
-        let shouldTap = running && control?.mediaKeyCode != nil
+        let shouldTap = running && control != nil
         lock.unlock()
         if shouldTap {
             ensureTap()
@@ -66,7 +62,7 @@ nonisolated final class MediaKeyGate: @unchecked Sendable {
     func start() {
         lock.lock()
         running = true
-        let armed = modifier?.mediaKeyCode != nil
+        let armed = suppression.modifier != nil
         lock.unlock()
         if armed { ensureTap() }
     }
@@ -74,50 +70,42 @@ nonisolated final class MediaKeyGate: @unchecked Sendable {
     func stop() {
         lock.lock()
         running = false
-        generation += 1
+        suppression.reset()
         pending.removeAll()
-        claimed = false
         holdStart = nil
         lock.unlock()
         removeTap()
     }
 
     func hidBegan(_ control: RemoteControl) {
-        guard control.mediaKeyCode != nil else { return }
+        let now = CACurrentMediaTime()
         lock.lock()
-        guard control == modifier else {
-            lock.unlock()
-            return
+        if suppression.hidBegan(control, at: now) {
+            pending[control] = nil
         }
-        generation += 1
-        pending.removeAll()
-        claimed = true
-        holdStart = CACurrentMediaTime()
+        if control == suppression.modifier { holdStart = now }
         lock.unlock()
     }
 
-    /// Ends the hold and returns how long it lasted. Late system repeats are discarded either way.
+    /// Ends each claimed control separately so chords survive either release order.
     func hidEnded(_ control: RemoteControl) -> TimeInterval {
+        let now = CACurrentMediaTime()
         lock.lock()
-        let started = holdStart
-        let matches = control == modifier && control.mediaKeyCode != nil
-        generation += 1
-        pending.removeAll()
-        claimed = false
-        holdStart = nil
-        discardUntil = CACurrentMediaTime() + 0.12
+        let started = control == suppression.modifier ? holdStart : nil
+        if suppression.hidEnded(control, at: now) {
+            pending[control] = nil
+        }
+        if control == suppression.modifier { holdStart = nil }
         lock.unlock()
-        guard matches, let started else { return 0 }
-        return CACurrentMediaTime() - started
+        guard let started else { return 0 }
+        return now - started
     }
 
     func cancelHold() {
         lock.lock()
-        generation += 1
+        suppression.cancel(at: CACurrentMediaTime())
         pending.removeAll()
-        claimed = false
         holdStart = nil
-        discardUntil = CACurrentMediaTime() + 0.12
         lock.unlock()
     }
 
@@ -130,7 +118,7 @@ nonisolated final class MediaKeyGate: @unchecked Sendable {
     func ensureTap() {
         guard Thread.isMainThread else { return }
         lock.lock()
-        let armed = running && modifier?.mediaKeyCode != nil
+        let armed = running && suppression.modifier != nil
         let port = tapPort
         lock.unlock()
         guard armed else { return }
@@ -154,32 +142,35 @@ nonisolated final class MediaKeyGate: @unchecked Sendable {
         if event.getIntegerValueField(.eventSourceUserData) == EventPoster.mediaKeyStamp {
             return false
         }
-        guard let keyCode = mediaKeyCode(in: event) else { return false }
+        guard let keyCode = mediaKeyCode(in: event),
+            let control = RemoteControl.control(forMediaKey: keyCode)
+        else { return false }
+        let decision: MediaKeySuppression.Decision
         lock.lock()
-        let matches = RemoteControl.control(forMediaKey: keyCode) == modifier
-        let drop = matches && (claimed || CACurrentMediaTime() < discardUntil)
-        var token = generation
-        if matches, !drop, let copy = event.copy() {
+        decision = suppression.consume(control, at: CACurrentMediaTime())
+        if case .delay = decision, let copy = event.copy() {
             copy.setIntegerValueField(.eventSourceUserData, value: EventPoster.mediaKeyStamp)
-            generation += 1
-            token = generation
-            pending.append(copy)
+            pending[control, default: []].append(copy)
         }
         lock.unlock()
-        guard matches else { return false }
-        if !drop {
+
+        switch decision {
+        case .pass:
+            return false
+        case .drop:
+            return true
+        case .delay(let token):
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
                 self?.flushPending(token: token)
             }
+            return true
         }
-        return true
     }
 
-    private func flushPending(token: Int) {
+    private func flushPending(token: MediaKeySuppression.Token) {
         lock.lock()
-        let ready = token == generation && !claimed && CACurrentMediaTime() >= discardUntil
-        let events = ready ? pending : []
-        if ready { pending.removeAll() }
+        let ready = suppression.shouldReplayPending(token, at: CACurrentMediaTime())
+        let events = ready ? pending.removeValue(forKey: token.control) ?? [] : []
         lock.unlock()
         for event in events {
             EventPoster.post(event)
@@ -188,10 +179,11 @@ nonisolated final class MediaKeyGate: @unchecked Sendable {
 
     private func mediaKeyCode(in event: CGEvent) -> Int? {
         guard event.type.rawValue == 14,
-              let nsEvent = NSEvent(cgEvent: event),
-              nsEvent.type == .systemDefined,
-              nsEvent.subtype.rawValue == 8 else { return nil }
-        return (nsEvent.data1 & 0xFFFF0000) >> 16
+            let nsEvent = NSEvent(cgEvent: event),
+            nsEvent.type == .systemDefined,
+            nsEvent.subtype.rawValue == 8
+        else { return nil }
+        return (nsEvent.data1 & 0xFFFF_0000) >> 16
     }
 
     private func installTap() {
@@ -199,20 +191,22 @@ nonisolated final class MediaKeyGate: @unchecked Sendable {
         removeTap()
         let mask = CGEventMask(1 << 14)
         let context = Unmanaged.passUnretained(self).toOpaque()
-        guard let port = CGEvent.tapCreate(
-            tap: .cghidEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: mediaKeyTapCallback,
-            userInfo: context
-        ) else {
+        guard
+            let port = CGEvent.tapCreate(
+                tap: .cghidEventTap,
+                place: .headInsertEventTap,
+                options: .defaultTap,
+                eventsOfInterest: mask,
+                callback: mediaKeyTapCallback,
+                userInfo: context
+            )
+        else {
             lock.lock()
             let shouldLog = !loggedTapFailure
             loggedTapFailure = true
             lock.unlock()
             if shouldLog {
-                log.error("media-key tap was not created; a long press may still change volume or playback")
+                log.error("media-key tap was not created; remote media mappings may also change volume or playback")
             }
             return
         }

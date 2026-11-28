@@ -1,7 +1,12 @@
 import AppKit
-import Foundation
 import LazyClickCore
+import QuartzCore
 import SwiftUI
+
+struct ApplicationChoice: Identifiable, Hashable {
+    var id: String
+    var name: String
+}
 
 @MainActor
 @Observable
@@ -13,16 +18,22 @@ final class AppModel {
     }
 
     var connection: ConnectionState = .searching
+    var productID: Int?
+    var batteryLevel: Int?
     var seized = false
     var pressed: Set<RemoteControl> = []
-    var map: BindingMap = .recommended
+    var mapping: ControlMapping = .recommended
     var pointerSpeed = PointerTuning.standard.speed
     var dragSensitivity = PointerTuning.standard.speed
-    var dragModifier: RemoteControl? = .center
+    var isEnabled = true
+    var launchAtLogin = false
+    var launchAtLoginNote = ""
+    var activeApplicationName = ""
     var lastHID = ""
     var voiceNote = ""
     var voiceSetupStatus = ""
     var voiceSetupBusy = false
+    var voiceSupportAvailable = false
     var accessibilityGranted = false
     var inputMonitoringGranted = false
     var touchReady = false
@@ -34,11 +45,18 @@ final class AppModel {
     }
 
     var statusLine: String {
-        switch connection {
+        guard isEnabled else { return "已暂停" }
+        return switch connection {
         case .searching: "正在寻找遥控器"
-        case .connected(let name): "已连接 · \(name)"
+        case .connected(let name): connectedStatus(name)
         case .permissionNeeded: "需要输入监控权限"
         }
+    }
+
+    private func connectedStatus(_ name: String) -> String {
+        let model = productID == 0x0315 ? "Siri Remote (A2854)" : name
+        let battery = batteryLevel.map { " | 🔋:\($0)%" } ?? ""
+        return "\(model)\(battery)"
     }
 }
 
@@ -51,17 +69,15 @@ final class AppEnvironment {
     private let pointer = PointerEngine()
     private let runner: FunctionRunner
     private let hid = HIDSession()
+    private let battery = RemoteBattery()
     private let mediaKeys = MediaKeyGate()
-    private let textKeys = TextKeyRepeater()
-    private var textControls: Set<RemoteControl> = []
     private let touch: TouchSession
-    private let dispatcher = Dispatcher()
+    private var chordTracker = ButtonChordTracker(modifier: .mute)
     private var rescanTimer: Timer?
     private var powerObservers: [NSObjectProtocol] = []
+    private var applicationObserver: NSObjectProtocol?
     private var wakeRecovery: Task<Void, Never>?
     private var backgroundActivity: NSObjectProtocol?
-    private var nudgeTimer: Timer?
-    private var nudgeKey: CGKeyCode?
 
     init() {
         runner = FunctionRunner(pointer: pointer)
@@ -69,10 +85,15 @@ final class AppEnvironment {
         runner.onVoiceNote = { [weak self] note in
             self?.model.voiceNote = note
         }
+        battery.onLevel = { [weak self] level in
+            self?.model.batteryLevel = level
+        }
     }
 
     func start() {
         apply(store.load())
+        model.launchAtLogin = LaunchAtLogin.isEnabled
+        model.activeApplicationName = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
         hid.onEvent = { [weak self] event in
             self?.handle(event)
         }
@@ -84,19 +105,25 @@ final class AppEnvironment {
         }
         stayResponsive()
         observePower()
+        observeApplications()
         pointer.setDoubleTapGap(NSEvent.doubleClickInterval)
-        mediaKeys.start()
+        if model.isEnabled {
+            mediaKeys.start()
+            startTouch()
+        }
+        battery.start()
         hid.start()
-        model.touchError = touch.start()
-        model.touchReady = model.touchError == nil
         refreshPermissions()
+        refreshVoiceSupport()
         EventPoster.rememberAppKitCursor()
         EventPoster.ensureReady()
         rescanTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                self.touch.rescan()
-                self.mediaKeys.ensureTap()
+                if self.model.isEnabled {
+                    self.touch.rescan()
+                    self.mediaKeys.ensureTap()
+                }
                 self.refreshPermissions()
                 EventPoster.rememberAppKitCursor()
                 EventPoster.ensureReady()
@@ -109,35 +136,98 @@ final class AppEnvironment {
         wakeRecovery = nil
         endResponsive()
         removePowerObservers()
+        if let applicationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(applicationObserver)
+            self.applicationObserver = nil
+        }
         rescanTimer?.invalidate()
         rescanTimer = nil
-        stopNudge()
-        textKeys.release()
-        runner.cancel()
+        cancelInput()
         mediaKeys.stop()
+        battery.stop()
         hid.stop()
         touch.stop()
     }
 
-    func bind(_ control: RemoteControl, to function: FunctionID) {
-        model.map.bind(control, to: function)
+    // MARK: Mapping edits
+
+    func globalAction(for trigger: InputTrigger) -> MappingAction? {
+        model.mapping.global.action(for: trigger)
+    }
+
+    func applicationEntry(for trigger: InputTrigger, bundleID: String) -> MappingEntry? {
+        model.mapping.applications[bundleID]?.entry(for: trigger)
+    }
+
+    func resolvedAction(for trigger: InputTrigger, bundleID: String? = nil) -> MappingResolution {
+        MappingResolver(mapping: model.mapping).resolve(
+            trigger,
+            context: InputContext(applicationBundleID: bundleID)
+        )
+    }
+
+    func setGlobalAction(_ action: MappingAction?, for trigger: InputTrigger) {
+        var mapping = model.mapping
+        if let action {
+            mapping.global.bind(trigger, to: action)
+        } else {
+            mapping.global.unbind(trigger)
+        }
+        model.mapping = mapping
         persist()
     }
 
-    func unbind(_ control: RemoteControl) {
-        model.map.unbind(control)
+    func setApplicationEntry(_ entry: MappingEntry?, for trigger: InputTrigger, bundleID: String) {
+        guard var application = model.mapping.applications[bundleID] else { return }
+        application.setEntry(entry, for: trigger)
+        model.mapping.applications[bundleID] = application
+        persist()
+    }
+
+    func addApplication(_ choice: ApplicationChoice) {
+        guard model.mapping.applications[choice.id] == nil else { return }
+        model.mapping.applications[choice.id] = ApplicationMapping(displayName: choice.name)
+        persist()
+    }
+
+    func removeApplication(_ bundleID: String) {
+        model.mapping.applications.removeValue(forKey: bundleID)
+        persist()
+    }
+
+    func resetApplication(_ bundleID: String) {
+        model.mapping.applications[bundleID]?.removeAll()
         persist()
     }
 
     func useRecommended() {
-        model.map = .recommended
+        cancelInput()
+        model.mapping.global = .recommended
+        model.mapping.modifier = .mute
+        applyModifier()
         persist()
     }
 
     func clearBindings() {
-        model.map.removeAll()
+        cancelInput()
+        model.mapping.global.removeAll()
         persist()
     }
+
+    var runningApplications: [ApplicationChoice] {
+        NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular,
+                let bundleID = app.bundleIdentifier,
+                bundleID != Bundle.main.bundleIdentifier,
+                let name = app.localizedName
+            else { return nil }
+            return ApplicationChoice(id: bundleID, name: name)
+        }
+        .uniquedByID()
+        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    // MARK: General settings
 
     func setSpeed(_ speed: Double) {
         model.pointerSpeed = speed
@@ -152,17 +242,46 @@ final class AppEnvironment {
     }
 
     func setDragModifier(_ control: RemoteControl?) {
-        model.dragModifier = control
-        mediaKeys.setModifier(control)
-        mediaKeys.cancelHold()
-        pointer.notePressed(model.pressed, modifier: control)
+        cancelInput()
+        model.mapping.modifier = control
+        applyModifier()
         persist()
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        guard model.isEnabled != enabled else { return }
+        cancelInput()
+        model.isEnabled = enabled
+        if enabled {
+            mediaKeys.start()
+            startTouch()
+        } else {
+            mediaKeys.stop()
+            touch.stop()
+            model.touchReady = false
+        }
+        persist()
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LaunchAtLogin.set(enabled)
+            model.launchAtLogin = LaunchAtLogin.isEnabled
+            model.launchAtLoginNote = model.launchAtLogin == enabled ? "" : "系统尚未更新登录项状态"
+        } catch {
+            model.launchAtLogin = LaunchAtLogin.isEnabled
+            model.launchAtLoginNote = error.localizedDescription
+        }
     }
 
     func refreshPermissions() {
         Permissions.refreshTrust()
         model.accessibilityGranted = Permissions.accessibilityGranted
         model.inputMonitoringGranted = Permissions.inputMonitoringGranted
+    }
+
+    func refreshVoiceSupport() {
+        model.voiceSupportAvailable = AudioInput.lazyClickMicAvailable
     }
 
     func installVoiceSupport() {
@@ -176,12 +295,135 @@ final class AppEnvironment {
                 self.model.voiceSetupStatus = message
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(2))
-                    if AudioInput.lazyClickMicAvailable {
+                    self.refreshVoiceSupport()
+                    if self.model.voiceSupportAvailable {
                         self.model.voiceSetupStatus = "LazyClick Mic 已就绪"
                     }
                 }
             case .failure(let error):
                 self.model.voiceSetupStatus = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: Runtime
+
+    private func handle(_ event: RemoteEvent) {
+        switch event.phase {
+        case .began: model.pressed.insert(event.control)
+        case .ended: model.pressed.remove(event.control)
+        }
+        guard model.isEnabled else { return }
+        EventPoster.rememberAppKitCursor()
+
+        let modifier = model.mapping.modifier
+        var dragged = false
+        if event.control == modifier {
+            switch event.phase {
+            case .began:
+                pointer.prepareModifierHold()
+            case .ended:
+                dragged = pointer.takeModifierDrag()
+            }
+        }
+        switch event.phase {
+        case .began:
+            mediaKeys.hidBegan(event.control)
+        case .ended:
+            _ = mediaKeys.hidEnded(event.control)
+        }
+        pointer.notePressed(model.pressed, modifier: modifier)
+        let recognized = chordTracker.ingest(
+            event,
+            at: CACurrentMediaTime(),
+            modifierDragEngaged: dragged
+        )
+        for input in recognized {
+            switch input.phase {
+            case .began:
+                let context = InputContext(
+                    applicationBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                    textInputActive: TextInputFocus.isActive()
+                )
+                if case .action(let action) = MappingResolver(mapping: model.mapping)
+                    .resolve(input.trigger, context: context)
+                {
+                    runner.begin(action, for: input.trigger)
+                }
+            case .ended:
+                runner.end(input.trigger)
+            }
+        }
+    }
+
+    private func cancelInput() {
+        chordTracker.reset()
+        mediaKeys.cancelHold()
+        model.pressed.removeAll()
+        runner.cancel()
+        pointer.notePressed([], modifier: model.mapping.modifier)
+    }
+
+    private func applyModifier() {
+        chordTracker.setModifier(model.mapping.modifier)
+        mediaKeys.setModifier(model.mapping.modifier)
+        mediaKeys.cancelHold()
+        pointer.notePressed(model.pressed, modifier: model.mapping.modifier)
+    }
+
+    private func startTouch() {
+        model.touchError = touch.start()
+        model.touchReady = model.touchError == nil
+    }
+
+    private func apply(_ document: SettingsDocument) {
+        model.mapping = document.mapping
+        model.pointerSpeed = document.pointerSpeed
+        model.dragSensitivity = document.dragSensitivity
+        model.isEnabled = document.isEnabled
+        pointer.setSpeed(document.pointerSpeed)
+        pointer.setDragSensitivity(document.dragSensitivity)
+        applyModifier()
+    }
+
+    private func persist() {
+        store.save(
+            SettingsDocument(
+                mapping: model.mapping,
+                pointerSpeed: model.pointerSpeed,
+                dragSensitivity: model.dragSensitivity,
+                isEnabled: model.isEnabled
+            ))
+    }
+
+    private func apply(_ status: HIDStatus) {
+        let wasConnected = model.isConnected
+        model.connection = status.connection
+        model.productID = status.productID
+        model.seized = status.seized
+        model.inputMonitoringGranted = status.inputMonitoringGranted
+        if case .connected(let name) = status.connection {
+            battery.setRemoteName(name)
+        } else {
+            battery.setRemoteName(nil)
+        }
+        if wasConnected, !model.isConnected { cancelInput() }
+    }
+
+    // MARK: App switching, sleep and wake
+
+    private func observeApplications() {
+        applicationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let appName = app?.localizedName ?? ""
+            Task { @MainActor in
+                guard let self else { return }
+                self.model.activeApplicationName = appName
+                self.cancelInput()
             }
         }
     }
@@ -192,22 +434,16 @@ final class AppEnvironment {
         observe(workspace, NSWorkspace.screensDidSleepNotification)
         observe(workspace, NSWorkspace.didWakeNotification)
         observe(workspace, NSWorkspace.screensDidWakeNotification)
-        observe(
-            DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked"))
+        observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked"))
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name) {
-        let sleep =
-            name == NSWorkspace.willSleepNotification || name == NSWorkspace.screensDidSleepNotification
+        let sleep = name == NSWorkspace.willSleepNotification || name == NSWorkspace.screensDidSleepNotification
         powerObservers.append(
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
-                    if sleep {
-                        self.prepareForSleep()
-                    } else {
-                        self.scheduleWakeRecovery()
-                    }
+                    if sleep { self.prepareForSleep() } else { self.scheduleWakeRecovery() }
                 }
             })
     }
@@ -223,7 +459,7 @@ final class AppEnvironment {
     private func prepareForSleep() {
         wakeRecovery?.cancel()
         wakeRecovery = nil
-        runner.cancel()
+        cancelInput()
         EventPoster.releaseStuckButtons()
     }
 
@@ -240,10 +476,8 @@ final class AppEnvironment {
             self.reopenInput()
             try? await Task.sleep(for: .milliseconds(2_200))
             guard !Task.isCancelled else { return }
-            if !self.model.isConnected {
-                self.hid.restart()
-            }
-            if self.model.touchError != nil {
+            if !self.model.isConnected { self.hid.restart() }
+            if self.model.isEnabled, self.model.touchError != nil {
                 self.model.touchError = self.touch.restart()
                 self.model.touchReady = self.model.touchError == nil
             }
@@ -254,18 +488,17 @@ final class AppEnvironment {
 
     private func reopenInput() {
         hid.restart()
-        model.touchError = touch.restart()
-        model.touchReady = model.touchError == nil
+        if model.isEnabled {
+            model.touchError = touch.restart()
+            model.touchReady = model.touchError == nil
+        }
         EventPoster.rememberAppKitCursor()
         EventPoster.releaseStuckButtons()
         EventPoster.ensureReady()
     }
 
-    /// Keeps wake handling and touch frames scheduled without blocking idle sleep.
     private func stayResponsive() {
-        if let backgroundActivity {
-            ProcessInfo.processInfo.endActivity(backgroundActivity)
-        }
+        if let backgroundActivity { ProcessInfo.processInfo.endActivity(backgroundActivity) }
         backgroundActivity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep,
             reason: "唤醒后继续响应遥控器"
@@ -273,159 +506,15 @@ final class AppEnvironment {
     }
 
     private func endResponsive() {
-        if let backgroundActivity {
-            ProcessInfo.processInfo.endActivity(backgroundActivity)
-        }
+        if let backgroundActivity { ProcessInfo.processInfo.endActivity(backgroundActivity) }
         backgroundActivity = nil
     }
+}
 
-    private func handle(_ event: RemoteEvent) {
-        EventPoster.rememberAppKitCursor()
-        switch event.phase {
-        case .began:
-            model.pressed.insert(event.control)
-        case .ended:
-            model.pressed.remove(event.control)
-        }
-        let editingKey = TextInputKeys.key(for: event.control)
-        if let editingKey, TextInputFocus.isActive() || textControls.contains(event.control) {
-            // While a text field is focused, these controls edit text only. Do not
-            // lock the surface or arm the center button as the drag modifier.
-            switch event.phase {
-            case .began:
-                textControls.insert(event.control)
-                textKeys.repeatKey(editingKey)
-            case .ended:
-                textControls.remove(event.control)
-                textKeys.release()
-            }
-            return
-        }
-        if textControls.contains(event.control) {
-            textControls.remove(event.control)
-            textKeys.release()
-        }
-        pointer.notePressed(model.pressed, modifier: model.dragModifier)
-        if event.control == model.dragModifier, event.phase == .ended {
-            stopNudge()
-        }
-        if extendsSelection(event) {
-            switch event.phase {
-            case .began: startNudge(event.control)
-            case .ended: stopNudge()
-            }
-            return
-        }
-        if event.control == model.dragModifier, event.control.mediaKeyCode != nil {
-            handleMediaModifier(event)
-            return
-        }
-        if let invocation = dispatcher.invocation(for: event, map: model.map) {
-            runner.perform(invocation.function, phase: invocation.phase)
-        }
-    }
-
-    /// Direction ring while the drag modifier is held grows the current selection.
-    private func extendsSelection(_ event: RemoteEvent) -> Bool {
-        guard event.control != model.dragModifier, event.control.nudgesSelection else { return false }
-        return model.dragModifier.map { model.pressed.contains($0) } ?? false
-    }
-
-    private func startNudge(_ control: RemoteControl) {
-        let key: CGKeyCode? =
-            switch control {
-            case .ringLeft: 123
-            case .ringRight: 124
-            case .ringDown: 125
-            case .ringUp: 126
-            default: nil
-            }
-        guard let key else { return }
-        stopNudge()
-        nudgeKey = key
-        EventPoster.postShiftArrow(key)
-        nudgeTimer = Timer.scheduledTimer(
-            withTimeInterval: max(NSEvent.keyRepeatDelay, 0.15), repeats: false
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.repeatNudge()
-            }
-        }
-    }
-
-    private func repeatNudge() {
-        guard let nudgeKey else { return }
-        EventPoster.postShiftArrow(nudgeKey)
-        let interval = max(NSEvent.keyRepeatInterval, 0.03)
-        nudgeTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let key = self?.nudgeKey else { return }
-                EventPoster.postShiftArrow(key)
-            }
-        }
-    }
-
-    private func stopNudge() {
-        nudgeTimer?.invalidate()
-        nudgeTimer = nil
-        nudgeKey = nil
-    }
-
-    /// Play, mute, and volume still work as a tap. A hold used for dragging does not fire them.
-    private func handleMediaModifier(_ event: RemoteEvent) {
-        switch event.phase {
-        case .began:
-            pointer.prepareModifierHold()
-            mediaKeys.hidBegan(event.control)
-        case .ended:
-            let duration = mediaKeys.hidEnded(event.control)
-            let suppress = ModifierHold.suppressesOwnFunction(
-                duration: duration,
-                dragEngaged: pointer.takeModifierDrag()
-            )
-            guard !suppress else { return }
-            mediaKeys.replay(event.control)
-            guard let function = model.map.function(for: event.control) else { return }
-            runner.perform(function, phase: .began)
-            runner.perform(function, phase: .ended)
-        }
-    }
-
-    private func apply(_ status: HIDStatus) {
-        let wasConnected = model.isConnected
-        model.connection = status.connection
-        model.seized = status.seized
-        model.inputMonitoringGranted = status.inputMonitoringGranted
-        if wasConnected, !model.isConnected {
-            model.pressed.removeAll()
-            mediaKeys.cancelHold()
-            stopNudge()
-            textControls.removeAll()
-            textKeys.release()
-            pointer.notePressed([], modifier: model.dragModifier)
-            runner.cancel()
-        }
-    }
-
-    private func apply(_ document: SettingsDocument) {
-        model.map = document.map
-        model.pointerSpeed = document.pointerSpeed
-        model.dragSensitivity = document.dragSensitivity
-        model.dragModifier = document.dragModifier
-        pointer.setSpeed(document.pointerSpeed)
-        pointer.setDragSensitivity(document.dragSensitivity)
-        mediaKeys.setModifier(document.dragModifier)
-        pointer.notePressed(model.pressed, modifier: document.dragModifier)
-    }
-
-    private func persist() {
-        store.save(
-            SettingsDocument(
-                map: model.map,
-                pointerSpeed: model.pointerSpeed,
-                dragSensitivity: model.dragSensitivity,
-                dragModifier: model.dragModifier
-            ))
+extension Array where Element == ApplicationChoice {
+    fileprivate func uniquedByID() -> Self {
+        var seen: Set<String> = []
+        return filter { seen.insert($0.id).inserted }
     }
 }
 
@@ -435,8 +524,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let loginLaunch = LaunchAtLogin.launchedByLoginItem
         NSApp.setActivationPolicy(.accessory)
         environment.start()
+        guard !loginLaunch else { return }
         showSettings()
         presentPermissionAlertIfNeeded()
     }
@@ -453,29 +544,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func presentPermissionAlertIfNeeded() {
         let missing = Permissions.missingRequired
         guard !missing.isEmpty, let settingsWindow else { return }
-
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "需要开启系统权限"
         alert.informativeText =
-            missing.map { permission in
-                "• \(permission.title)：\(permission.reason)"
-            }.joined(separator: "\n") + "\n\n在打开的设置页中开启「懒人点」，再返回这里点击「重新检查」。"
-        for permission in missing {
-            alert.addButton(withTitle: "打开\(permission.title)设置")
-        }
+            missing.map { "• \($0.title)：\($0.reason)" }.joined(separator: "\n")
+            + "\n\n在打开的设置页中开启「\(AppDisplay.name)」，再返回这里点击「重新检查」。"
+        for permission in missing { alert.addButton(withTitle: "打开\(permission.title)设置") }
         alert.addButton(withTitle: "重新检查")
         alert.addButton(withTitle: "稍后")
-
         alert.beginSheetModal(for: settingsWindow) { [weak self] response in
             guard let self else { return }
-            let buttonIndex =
-                response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-            if missing.indices.contains(buttonIndex) {
-                Permissions.openSettings(for: missing[buttonIndex])
-            } else if buttonIndex == missing.count {
-                environment.refreshPermissions()
-                presentPermissionAlertIfNeeded()
+            let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            if missing.indices.contains(index) {
+                Permissions.openSettings(for: missing[index])
+            } else if index == missing.count {
+                self.environment.refreshPermissions()
+                self.presentPermissionAlertIfNeeded()
             }
         }
     }
@@ -484,15 +569,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let host = NSHostingController(rootView: SettingsView(environment: environment))
             let window = NSWindow(contentViewController: host)
-            window.title = "懒人点"
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 1040, height: 820))
-            window.minSize = NSSize(width: 980, height: 760)
+            window.title = AppDisplay.name
+            window.titleVisibility = .hidden
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            window.appearance = nil
+            window.backgroundColor = .windowBackgroundColor
+            window.setContentSize(NSSize(width: 1168, height: 708))
+            window.minSize = NSSize(width: 1080, height: 736)
             window.isReleasedWhenClosed = false
-            window.titlebarAppearsTransparent = false
             window.collectionBehavior = [.moveToActiveSpace]
+            window.center()
             settingsWindow = window
         }
+        environment.refreshPermissions()
+        environment.refreshVoiceSupport()
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
     }

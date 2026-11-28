@@ -6,12 +6,21 @@ struct LazyClickApp: App {
 
     var body: some Scene {
         MenuBarExtra {
+            Toggle(
+                "启用\(AppDisplay.name)",
+                isOn: Binding(
+                    get: { delegate.environment.model.isEnabled },
+                    set: delegate.environment.setEnabled
+                ))
             Button("设置…") { delegate.showSettings() }
             Text(delegate.environment.model.statusLine)
+            if !delegate.environment.model.activeApplicationName.isEmpty {
+                Text("当前应用：\(delegate.environment.model.activeApplicationName)")
+            }
             Divider()
-            Button("退出懒人点") { NSApp.terminate(nil) }
+            Button("退出\(AppDisplay.name)") { NSApp.terminate(nil) }
         } label: {
-            Image(systemName: delegate.environment.model.isConnected ? "av.remote.fill" : "av.remote")
+            Image(nsImage: RemoteIcon.remote(isConnected: delegate.environment.model.isConnected))
         }
         .menuBarExtraStyle(.menu)
     }

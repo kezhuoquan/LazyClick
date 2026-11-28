@@ -20,6 +20,18 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Library/LaunchDaemons"
 cp "$bin_dir/LazyClick" "$app/Contents/MacOS/LazyClick"
 cp "$root/Resources/Info.plist" "$app/Contents/Info.plist"
+cp -R "$root/Resources/en.lproj" "$root/Resources/zh-Hans.lproj" "$app/Contents/Resources/"
+icon_info="$root/build/AppIcon-Info.plist"
+minimum_version="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$root/Resources/Info.plist")"
+xcrun actool --compile "$app/Contents/Resources" \
+  --platform macosx \
+  --minimum-deployment-target "$minimum_version" \
+  --app-icon AppIcon \
+  --standalone-icon-behavior all \
+  --output-partial-info-plist "$icon_info" \
+  "$root/Resources/AppIcon.icon" >/dev/null
+/usr/libexec/PlistBuddy -c "Merge $icon_info" "$app/Contents/Info.plist"
+rm "$icon_info"
 cp "$root/Mic/build/LazyClickMicFeed" "$app/Contents/Resources/LazyClickMicFeed"
 cp -R "$root/Mic/build/LazyClickMic.driver" "$app/Contents/Resources/LazyClickMic.driver"
 cp "$root/Mic/com.kxq.LazyClick.micfeed.plist" "$app/Contents/Library/LaunchDaemons/com.kxq.LazyClick.micfeed.plist"

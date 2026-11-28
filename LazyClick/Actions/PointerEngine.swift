@@ -2,8 +2,8 @@ import CLazyClickTouch
 import CoreGraphics
 import Foundation
 import LazyClickCore
-import os
 import QuartzCore
+import os
 
 /// Turns the remote's touch surface into pointer movement, scrolling, and drags.
 ///
@@ -206,6 +206,10 @@ nonisolated final class PointerEngine: @unchecked Sendable {
                 if !wantLeft {
                     body.append(.click)
                 }
+            case .doubleClick:
+                if !wantLeft {
+                    body.append(.doubleClick)
+                }
             }
         }
         return downs + body + ups
@@ -271,6 +275,8 @@ nonisolated final class PointerEngine: @unchecked Sendable {
                 )
             case .click:
                 postClick()
+            case .doubleClick:
+                postClick(clickCount: 2)
             }
         }
     }
@@ -319,22 +325,25 @@ nonisolated final class PointerEngine: @unchecked Sendable {
         }
     }
 
-    private func postClick() {
+    private func postClick(clickCount: Int64 = 1) {
         guard let location = EventPoster.cursorLocation() else { return }
-        log.info("tap click")
-        EventPoster.postMouse(.leftMouseDown, at: location, button: .left, clickCount: 1)
-        EventPoster.postMouse(.leftMouseUp, at: location, button: .left, clickCount: 1)
+        log.info("tap click \(clickCount)")
+        for count in 1...clickCount {
+            EventPoster.postMouse(.leftMouseDown, at: location, button: .left, clickCount: count)
+            EventPoster.postMouse(.leftMouseUp, at: location, button: .left, clickCount: count)
+        }
     }
 
     private func postButton(_ button: CGMouseButton, down: Bool) {
         guard button == .left || button == .right else { return }
         guard let location = EventPoster.cursorLocation() else { return }
-        let type: CGEventType = switch (button, down) {
-        case (.left, true): .leftMouseDown
-        case (.left, false): .leftMouseUp
-        case (.right, true): .rightMouseDown
-        default: .rightMouseUp
-        }
+        let type: CGEventType =
+            switch (button, down) {
+            case (.left, true): .leftMouseDown
+            case (.left, false): .leftMouseUp
+            case (.right, true): .rightMouseDown
+            default: .rightMouseUp
+            }
         EventPoster.postMouse(type, at: location, button: button)
     }
 
@@ -368,6 +377,7 @@ private enum Outgoing {
     case move(PointerDelta, Bool, Bool)
     case scroll(wheel1: Int32, wheel2: Int32, scrollPhase: Int64, momentumPhase: Int64)
     case click
+    case doubleClick
 }
 
 private struct WheelRemainder {

@@ -20,6 +20,8 @@ concurrency:
 
 jobs:
   deploy:
+    # GitHub-hosted on purpose. This job must not run on the maintainer's Mac,
+    # including when a fork pull request tries to retarget it.
     runs-on: ubuntu-latest
     environment:
       name: github-pages

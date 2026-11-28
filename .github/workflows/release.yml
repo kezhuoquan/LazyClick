@@ -1,5 +1,8 @@
 name: Build and Release
 
+# Do not add pull_request or pull_request_target. A fork pull request runs its
+# own workflow file, so it could target this runner; the machine hook refuses
+# every event except push and workflow_dispatch before any step.
 on:
   push:
     branches:
@@ -15,12 +18,18 @@ concurrency:
 
 jobs:
   build-and-release:
+    # Custom label only. The runner is registered without the generic
+    # self-hosted label, so runs-on: self-hosted does not select this Mac.
     runs-on: xcode-27
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 30
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Add Homebrew tools to PATH
+        run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
 
       - name: Check build environment
         run: |

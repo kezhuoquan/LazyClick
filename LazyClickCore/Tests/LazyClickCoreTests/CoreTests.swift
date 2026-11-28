@@ -67,6 +67,12 @@ import Testing
     #expect(!RemoteIdentity.matches(vendorID: 0x05AC, productID: 0x0315, productName: "Siri Remote"))
 }
 
+@Test func remoteIdentityLabelNeverUsesTheDeviceName() {
+    #expect(RemoteIdentity.displayName(productID: 0x0315) == "Siri Remote (A2854)")
+    #expect(RemoteIdentity.displayName(productID: 0x0266) == "Siri Remote")
+    #expect(RemoteIdentity.displayName(productID: nil) == "Siri Remote")
+}
+
 @Test func pointerMathInvertsYAndIgnoresDeadzone() {
     let math = PointerMath()
     let origin = PointerSample(x: 0.5, y: 0.5)

@@ -124,7 +124,7 @@ final class HIDSession {
         productID = product
         if seized { seizedAny = true }
         if !name.isEmpty { productName = name }
-        log.info("opened \(name, privacy: .public) page \(page) seized \(seized)")
+        log.info("opened remote product \(product) page \(page) seized \(seized)")
         publish()
     }
 

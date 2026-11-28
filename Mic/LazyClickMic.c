@@ -45,8 +45,9 @@ static void prepareClock(void) {
 
 static void mapRing(void) {
     if (gRing != NULL) return;
-    int fd = shm_open(LAZYCLICK_MIC_SHM_NAME, O_CREAT | O_RDWR, 0666);
+    int fd = shm_open(LAZYCLICK_MIC_SHM_NAME, O_CREAT | O_RDWR, 0600);
     if (fd < 0) return;
+    LCMicRingProtect(fd);
     size_t bytes = sizeof(LazyClickMicRing);
     struct stat info;
     if (fstat(fd, &info) != 0) {

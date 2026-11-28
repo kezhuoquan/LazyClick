@@ -8,6 +8,7 @@ final class TraceFollower {
     private var inode: ino_t = 0
     private var offset: off_t = 0
     private var parser = HCITraceParser()
+    private var sweeps = 0
 
     init(context: FeedContext) {
         self.context = context
@@ -29,8 +30,14 @@ final class TraceFollower {
                     inode = pathInfo.st_ino
                     offset = pathInfo.st_size
                     parser.reset()
+                    TraceController.discardRotatedTraces()
                     micLog("following \(TraceController.path) size=\(pathInfo.st_size)")
                 }
+            }
+            sweeps += 1
+            if sweeps == 500 {
+                sweeps = 0
+                TraceController.discardRotatedTraces()
             }
             guard descriptor >= 0 else {
                 usleep(200_000)

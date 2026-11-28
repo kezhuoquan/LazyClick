@@ -173,9 +173,8 @@ struct SettingsView: View {
     }
 
     private var remoteName: String {
-        if environment.model.productID == 0x0315 { return "Siri Remote (A2854)" }
-        if case .connected(let name) = environment.model.connection { return name }
-        return "Siri Remote"
+        guard environment.model.isConnected else { return "Siri Remote" }
+        return RemoteIdentity.displayName(productID: environment.model.productID)
     }
 
     private func batteryIcon(for level: Int) -> String {

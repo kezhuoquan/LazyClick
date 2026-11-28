@@ -56,9 +56,10 @@ static AudioServerPlugInHostInterface gHost = {
 };
 
 static void writePattern(void) {
-    int fd = shm_open(LAZYCLICK_MIC_SHM_NAME, O_CREAT | O_RDWR, 0666);
+    int fd = shm_open(LAZYCLICK_MIC_SHM_NAME, O_CREAT | O_RDWR, 0600);
     expect(fd >= 0, "shm_open");
     if (fd < 0) return;
+    LCMicRingProtect(fd);
     ftruncate(fd, sizeof(LazyClickMicRing));
     LazyClickMicRing *ring = mmap(NULL, sizeof(LazyClickMicRing), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);

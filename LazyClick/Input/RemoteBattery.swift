@@ -140,7 +140,7 @@ final class RemoteBattery: NSObject {
     private func discoveredServices(_ discoveredPeripheral: CBPeripheral, error: (any Error)?) {
         guard discoveredPeripheral === peripheral else { return }
         if let error {
-            log.error("battery service discovery failed: \(error.localizedDescription, privacy: .public)")
+            log.error("battery service discovery failed: \(error.localizedDescription, privacy: .private)")
             publish(nil)
             return
         }
@@ -150,7 +150,7 @@ final class RemoteBattery: NSObject {
     private func discoveredCharacteristics(_ service: CBService, error: (any Error)?) {
         guard service.uuid == serviceID else { return }
         if let error {
-            log.error("battery characteristic discovery failed: \(error.localizedDescription, privacy: .public)")
+            log.error("battery characteristic discovery failed: \(error.localizedDescription, privacy: .private)")
             publish(nil)
             return
         }
@@ -168,7 +168,7 @@ final class RemoteBattery: NSObject {
     private func updatedValue(_ characteristic: CBCharacteristic, error: (any Error)?) {
         guard characteristic.uuid == levelID else { return }
         if let error {
-            log.error("battery read failed: \(error.localizedDescription, privacy: .public)")
+            log.error("battery read failed: \(error.localizedDescription, privacy: .private)")
             publish(nil)
             return
         }

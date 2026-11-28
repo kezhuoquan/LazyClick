@@ -93,6 +93,44 @@ enum MicService {
         return .success("语音组件已安装；Core Audio 和蓝牙服务可能已短暂重启")
     }
 
+    static func remove(completion: @escaping @MainActor @Sendable (Result<String, Error>) -> Void) {
+        let service = SMAppService.daemon(plistName: plistName)
+        switch service.status {
+        case .enabled, .requiresApproval:
+            service.unregister { error in
+                Task { @MainActor in
+                    if let error {
+                        completion(.failure(MicServiceError.serviceFailed(error.localizedDescription)))
+                    } else {
+                        completion(privilegedRemove())
+                    }
+                }
+            }
+        case .notRegistered, .notFound:
+            completion(privilegedRemove())
+        @unknown default:
+            completion(privilegedRemove())
+        }
+    }
+
+    private static func privilegedRemove() -> Result<String, Error> {
+        guard let helper = Bundle.main.resourceURL?.appendingPathComponent("LazyClickMicFeed") else {
+            return .failure(MicServiceError.helperMissing)
+        }
+        let command = shellQuote(helper.path) + " --remove"
+        let source = "do shell script \(appleScriptQuote(command)) with administrator privileges"
+        var error: NSDictionary?
+        let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
+        if let error {
+            let message = error["NSAppleScriptErrorMessage"] as? String ?? "管理员授权未完成"
+            return .failure(MicServiceError.authorizationFailed(message))
+        }
+        guard result != nil else {
+            return .failure(MicServiceError.authorizationFailed("无法创建管理员授权请求"))
+        }
+        return .success("语音组件已移除。本机蓝牙诊断记录已关闭并删除")
+    }
+
     private static var hasStapledNotarizationTicket: Bool {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &code) == noErr,

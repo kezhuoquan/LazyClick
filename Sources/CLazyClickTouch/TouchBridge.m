@@ -2,8 +2,6 @@
 #import "MultitouchSupport.h"
 
 #import <dlfcn.h>
-#import <fcntl.h>
-#import <sys/mman.h>
 #import <os/lock.h>
 #import <os/log.h>
 
@@ -11,10 +9,6 @@
 - (LCTouchHandler)handler;
 - (void *)context;
 @end
-
-int LCOpenMicRing(void) {
-    return shm_open("/lazyclick-mic", O_RDONLY, 0);
-}
 
 static os_log_t LCTouchLog(void) {
     static os_log_t log;

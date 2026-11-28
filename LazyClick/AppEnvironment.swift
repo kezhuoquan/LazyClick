@@ -48,13 +48,13 @@ final class AppModel {
         guard isEnabled else { return "已暂停" }
         return switch connection {
         case .searching: "正在寻找遥控器"
-        case .connected(let name): connectedStatus(name)
+        case .connected: connectedStatus
         case .permissionNeeded: "需要输入监控权限"
         }
     }
 
-    private func connectedStatus(_ name: String) -> String {
-        let model = productID == 0x0315 ? "Siri Remote (A2854)" : name
+    private var connectedStatus: String {
+        let model = RemoteIdentity.displayName(productID: productID)
         let battery = batteryLevel.map { " | 🔋:\($0)%" } ?? ""
         return "\(model)\(battery)"
     }
@@ -299,6 +299,26 @@ final class AppEnvironment {
                     if self.model.voiceSupportAvailable {
                         self.model.voiceSetupStatus = "LazyClick Mic 已就绪"
                     }
+                }
+            case .failure(let error):
+                self.model.voiceSetupStatus = error.localizedDescription
+            }
+        }
+    }
+
+    func removeVoiceSupport() {
+        guard !model.voiceSetupBusy else { return }
+        model.voiceSetupBusy = true
+        model.voiceSetupStatus = "正在移除语音组件…"
+        MicService.remove { result in
+            self.model.voiceSetupBusy = false
+            switch result {
+            case .success(let message):
+                self.model.voiceSetupStatus = message
+                self.refreshVoiceSupport()
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(2))
+                    self.refreshVoiceSupport()
                 }
             case .failure(let error):
                 self.model.voiceSetupStatus = error.localizedDescription

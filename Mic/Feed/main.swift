@@ -60,9 +60,28 @@ func runFile(path: String, context: FeedContext) -> Int32 {
     return context.processor.frameCount > 0 ? 0 : 2
 }
 
+nonisolated(unsafe) private var traceCleanupSources: [DispatchSourceSignal] = []
+
+private func installTraceCleanupOnStop() {
+    signal(SIGTERM, SIG_IGN)
+    signal(SIGINT, SIG_IGN)
+    for sig in [SIGTERM, SIGINT] {
+        let source = DispatchSource.makeSignalSource(signal: sig, queue: .global())
+        source.setEventHandler {
+            TraceController.disableAndErase()
+            Darwin.exit(0)
+        }
+        source.resume()
+        traceCleanupSources.append(source)
+    }
+}
+
 let arguments = CommandLine.arguments
 if arguments.count >= 2 && arguments[1] == "--install-legacy" {
     exit(LegacyInstaller.install() ? 0 : 1)
+}
+if arguments.count >= 2 && arguments[1] == "--remove" {
+    exit(VoiceUninstaller.remove() ? 0 : 1)
 }
 if arguments.count >= 2 && arguments[1] == "--tone" {
     let seconds = arguments.count >= 3 ? Double(arguments[2]) ?? 3 : 3
@@ -88,4 +107,5 @@ guard let context = FeedContext() else {
     micLog("cannot create microphone ring or system Opus decoder")
     exit(1)
 }
+installTraceCleanupOnStop()
 TraceFollower(context: context).run()

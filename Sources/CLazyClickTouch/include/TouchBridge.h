@@ -12,8 +12,6 @@ typedef void (* _Nonnull LCTouchHandler)(const LCTouchCSample * _Nullable sample
                                          int32_t count,
                                          void * _Nullable context);
 
-int LCOpenMicRing(void);
-
 @interface LCTouchBridge : NSObject
 @property (nonatomic, readonly) BOOL running;
 @property (nonatomic, copy, nullable) NSString *lastError;

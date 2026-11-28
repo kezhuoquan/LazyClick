@@ -49,4 +49,9 @@ public enum RemoteIdentity {
         let name = productName.lowercased()
         return name.contains("remote") || name.contains("siri") || name.contains("apple tv")
     }
+
+    /// Shown in the menu bar and settings. The HID product name can be the serial number, so it is never used here.
+    public static func displayName(productID: Int?) -> String {
+        productID == 0x0315 ? "Siri Remote (A2854)" : "Siri Remote"
+    }
 }

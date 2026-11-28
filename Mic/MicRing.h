@@ -1,7 +1,10 @@
 #pragma once
 
+#include <pwd.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 // Shared by the HAL plug-in (inside coreaudiod) and the capture feeder.
 // Capacity is a power of two so the plug-in can mask instead of divide.
@@ -13,6 +16,16 @@
 #define LAZYCLICK_MIC_CAPACITY 65536u
 #define LAZYCLICK_MIC_NAME "LazyClick Mic"
 #define LAZYCLICK_MIC_UID "LazyClickMic_UID"
+
+// The ring holds live microphone PCM. root and coreaudiod need it; other users must not.
+static inline void LCMicRingProtect(int fd) {
+    if (fd < 0) return;
+    if (geteuid() == 0) {
+        struct passwd *owner = getpwnam("_coreaudiod");
+        if (owner != NULL && fchown(fd, 0, owner->pw_gid) == 0 && fchmod(fd, 0660) == 0) return;
+    }
+    fchmod(fd, 0600);
+}
 
 typedef struct LazyClickMicRing {
     uint32_t magic;

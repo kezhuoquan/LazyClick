@@ -1,7 +1,13 @@
 #!/bin/zsh
 set -euo pipefail
 packetlogger="/Applications/PacketLogger.app/Contents/Resources/packetlogger"
-rm -f /tmp/lazyclick-hci.pklg /tmp/lazyclick-hci.err /tmp/lazyclick-hci.pid
-nohup "$packetlogger" convert -o /tmp/lazyclick-hci.pklg >/tmp/lazyclick-hci.err 2>&1 &
-echo $! >/tmp/lazyclick-hci.pid
-echo "started $(cat /tmp/lazyclick-hci.pid)"
+dest_dir="$(mktemp -d "${TMPDIR:-/tmp}/lazyclick-hci.XXXXXX")"
+chmod 700 "$dest_dir"
+out="$dest_dir/hci.pklg"
+err="$dest_dir/hci.err"
+pidfile="$dest_dir/hci.pid"
+nohup "$packetlogger" convert -o "$out" >"$err" 2>&1 &
+echo $! >"$pidfile"
+chmod 600 "$out" "$err" "$pidfile" 2>/dev/null || true
+echo "started $(cat "$pidfile")"
+echo "private capture: $out"

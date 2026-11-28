@@ -11,11 +11,12 @@
 #include <unistd.h>
 
 void *LCMicRingOpen(void) {
-    int fd = shm_open(LAZYCLICK_MIC_SHM_NAME, O_CREAT | O_RDWR, 0666);
+    int fd = shm_open(LAZYCLICK_MIC_SHM_NAME, O_CREAT | O_RDWR, 0600);
     if (fd < 0) {
         perror("shm_open");
         return NULL;
     }
+    LCMicRingProtect(fd);
     struct stat info;
     if (fstat(fd, &info) != 0) {
         close(fd);

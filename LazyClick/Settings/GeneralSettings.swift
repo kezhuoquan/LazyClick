@@ -1,3 +1,4 @@
+import LazyClickCore
 import SwiftUI
 
 struct GeneralSettings: View {
@@ -88,15 +89,20 @@ struct GeneralSettings: View {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("语音组件").font(.callout.weight(.semibold))
-                                Text("使用 Siri 键听写前安装，安装时需要管理员批准")
+                                Text("声音只留在这台 Mac。安装后才会在本机记录遥控器语音所需的蓝牙诊断日志，移除时关闭并删除。")
                                     .font(.caption).foregroundStyle(AppTheme.secondary)
                             }
                             Spacer()
                             SettingsBadge(text: voiceBadge, color: voiceBadgeColor)
                         }
                         HStack(spacing: 14) {
-                            Button(environment.model.voiceSetupBusy ? "正在安装…" : "安装或更新语音组件") {
+                            Button(installButtonTitle) {
                                 environment.installVoiceSupport()
+                            }
+                            .buttonStyle(SettingsButtonStyle())
+                            .disabled(environment.model.voiceSetupBusy)
+                            Button(environment.model.voiceSetupStatus.contains("移除") && environment.model.voiceSetupBusy ? "正在移除…" : "移除") {
+                                environment.removeVoiceSupport()
                             }
                             .buttonStyle(SettingsButtonStyle())
                             .disabled(environment.model.voiceSetupBusy)
@@ -193,8 +199,15 @@ struct GeneralSettings: View {
         environment.model.accessibilityGranted && environment.model.inputMonitoringGranted
     }
 
+    private var installButtonTitle: String {
+        guard environment.model.voiceSetupBusy else { return "安装或更新语音组件" }
+        return environment.model.voiceSetupStatus.contains("移除") ? "请稍候…" : "正在安装…"
+    }
+
     private var voiceBadge: String {
-        if environment.model.voiceSetupBusy { return "安装中" }
+        if environment.model.voiceSetupBusy {
+            return environment.model.voiceSetupStatus.contains("移除") ? "移除中" : "安装中"
+        }
         if environment.model.voiceNote.contains("正在") { return environment.model.voiceNote }
         if environment.model.voiceSupportAvailable { return "已就绪" }
         if !environment.model.voiceNote.isEmpty { return "已结束" }
@@ -209,7 +222,9 @@ struct GeneralSettings: View {
     }
 
     private var connectionDetail: String {
-        if case .connected(let name) = environment.model.connection { return "已连接 \(name)" }
+        if environment.model.isConnected {
+            return "已连接 \(RemoteIdentity.displayName(productID: environment.model.productID))"
+        }
         return environment.model.statusLine
     }
 

@@ -1,0 +1,80 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - release
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: xcode-27
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check build environment
+        run: |
+          test "$(uname -m)" = "arm64"
+          xcodebuild -version
+          swift --version
+
+      - name: Run tests
+        run: swift test
+
+      - name: Build and ad-hoc sign
+        env:
+          CODESIGN_IDENTITY: "-"
+        run: ./Scripts/package-app.sh
+
+      - name: Create ZIP and checksum
+        run: |
+          version="$(/usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleShortVersionString' \
+            Resources/Info.plist)"
+
+          archive="LazyClick-${version}-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-macOS-arm64.zip"
+
+          (
+            cd build
+            ditto -c -k --sequesterRsrc --keepParent \
+              LazyClick.app "$archive"
+            shasum -a 256 "$archive" > "$archive.sha256"
+          )
+
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LazyClick-${{ github.run_number }}-macOS-arm64
+          path: |
+            build/LazyClick-*.zip
+            build/LazyClick-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${VERSION}-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+
+          gh release create "$tag" \
+            "build/$ARCHIVE" \
+            "build/$ARCHIVE.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "LazyClick $tag" \
+            --generate-notes \
+            --prerelease

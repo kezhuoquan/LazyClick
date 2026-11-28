@@ -116,6 +116,7 @@ final class AppEnvironment {
         refreshPermissions()
         refreshVoiceSupport()
         EventPoster.rememberAppKitCursor()
+        EventPoster.releaseStuckButtons()
         EventPoster.ensureReady()
         rescanTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -143,6 +144,7 @@ final class AppEnvironment {
         rescanTimer?.invalidate()
         rescanTimer = nil
         cancelInput()
+        EventPoster.releaseStuckButtons()
         mediaKeys.stop()
         battery.stop()
         hid.stop()

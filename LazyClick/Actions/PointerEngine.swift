@@ -8,7 +8,8 @@ import os
 /// Turns the remote's touch surface into pointer movement, scrolling, and drags.
 ///
 /// Touch frames arrive off the main thread. Button edges arrive on the main
-/// actor. Both sides share one lock; events are posted after the lock is released.
+/// actor. Both sides share one lock. Posts are enqueued under that lock so a
+/// drag from the touch thread cannot land after the button has already been released.
 nonisolated final class PointerEngine: @unchecked Sendable {
     private let log = Logger(subsystem: "com.kxq.LazyClick", category: "pointer")
     private let lock = NSLock()
@@ -22,6 +23,7 @@ nonisolated final class PointerEngine: @unchecked Sendable {
     private var scrollRemainder = WheelRemainder()
     private var momentumOpen = false
     private var inertiaTimer: DispatchSourceTimer?
+    private let postQueue = DispatchQueue(label: "com.kxq.LazyClick.pointer-post")
 
     func setSpeed(_ speed: Double) {
         lock.lock()
@@ -51,8 +53,8 @@ nonisolated final class PointerEngine: @unchecked Sendable {
             return
         }
         let outgoing = absorb([])
+        commit(outgoing)
         lock.unlock()
-        deliver(outgoing)
     }
 
     /// `modifier` is the button that turns a slide into a left-button drag.
@@ -87,8 +89,8 @@ nonisolated final class PointerEngine: @unchecked Sendable {
         effects += gesture.setSurfaceLocked(locked, at: time)
         let ticking = gesture.needsTick
         let outgoing = absorb(effects)
+        commit(outgoing)
         lock.unlock()
-        deliver(outgoing)
         syncTimer(ticking)
     }
 
@@ -99,9 +101,9 @@ nonisolated final class PointerEngine: @unchecked Sendable {
         dragHolding = false
         let effects = gesture.reset()
         let outgoing = absorb(effects)
+        commit(outgoing)
         lock.unlock()
         stopTimer()
-        deliver(outgoing)
     }
 
     /// Drops a click or scroll that was held across sleep. Mouse-ups are posted
@@ -118,9 +120,9 @@ nonisolated final class PointerEngine: @unchecked Sendable {
             if case .button = event { return false }
             return true
         }
+        commit(outgoing)
         lock.unlock()
         stopTimer()
-        deliver(outgoing)
     }
 
     func ingest(_ samples: UnsafePointer<LCTouchCSample>?, count: Int) {
@@ -129,8 +131,8 @@ nonisolated final class PointerEngine: @unchecked Sendable {
         let effects = gesture.ingest(observation(samples, count: count, time: time))
         let ticking = gesture.needsTick
         let outgoing = absorb(effects)
+        commit(outgoing)
         lock.unlock()
-        deliver(outgoing)
         syncTimer(ticking)
     }
 
@@ -318,10 +320,18 @@ nonisolated final class PointerEngine: @unchecked Sendable {
         let effects = gesture.tick(at: CACurrentMediaTime())
         let ticking = gesture.needsTick
         let outgoing = absorb(effects)
+        commit(outgoing)
         lock.unlock()
-        deliver(outgoing)
         if !ticking {
             stopTimer()
+        }
+    }
+
+    /// Call with `lock` held. Submission order is absorb order.
+    private func commit(_ outgoing: [Outgoing]) {
+        guard !outgoing.isEmpty else { return }
+        postQueue.async { [weak self] in
+            self?.deliver(outgoing)
         }
     }
 
@@ -336,7 +346,15 @@ nonisolated final class PointerEngine: @unchecked Sendable {
 
     private func postButton(_ button: CGMouseButton, down: Bool) {
         guard button == .left || button == .right else { return }
-        guard let location = EventPoster.cursorLocation() else { return }
+        // A dropped mouse-up leaves the button down for every app. Release at a
+        // fallback point rather than skip the up when the cursor cannot be read.
+        guard let location = EventPoster.cursorLocation() else {
+            if !down {
+                let type: CGEventType = button == .left ? .leftMouseUp : .rightMouseUp
+                EventPoster.postMouse(type, at: .zero, button: button)
+            }
+            return
+        }
         let type: CGEventType =
             switch (button, down) {
             case (.left, true): .leftMouseDown

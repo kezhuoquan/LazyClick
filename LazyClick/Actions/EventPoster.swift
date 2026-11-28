@@ -10,6 +10,13 @@ import os
 /// so a sensed press no longer clicks, drags, or types. After wake, events go
 /// in through the session tap with a combined-session source. A listen-only
 /// tap is held open so WindowServer keeps the posting connection.
+///
+/// Every source permits local hardware events. The default suppression filter
+/// on this system is empty, so a posted move or a stuck drag would otherwise
+/// swallow physical clicks and the keyboard until restart. Modifier chords
+/// post real key-ups with the flag cleared; a flag left on the key-up sticks
+/// Command or Control in the shared HID table, and quitting the app does not
+/// clear it.
 nonisolated enum EventPoster {
     private static let log = Logger(subsystem: "com.kxq.LazyClick", category: "events")
     private static let state = State()
@@ -152,34 +159,35 @@ nonisolated enum EventPoster {
 
     /// Shift plus an arrow, the keyboard gesture that extends a text selection.
     static func postShiftArrow(_ key: CGKeyCode) {
-        let shift: CGKeyCode = 56
-        guard let shiftDown = keyEvent(virtualKey: shift, keyDown: true),
-            let down = keyEvent(virtualKey: key, keyDown: true),
-            let up = keyEvent(virtualKey: key, keyDown: false),
-            let shiftUp = keyEvent(virtualKey: shift, keyDown: false)
-        else { return }
-        shiftDown.flags = .maskShift
-        down.flags = .maskShift
-        up.flags = .maskShift
-        post(shiftDown)
-        post(down)
-        post(up)
-        post(shiftUp)
+        postShortcut(KeyboardShortcut(keyCode: key, modifiers: [.shift]))
     }
 
+    /// Posts the chord as real modifier edges. The last key-up has empty flags
+    /// so the shared HID table does not keep Command, Control, Option, or Shift down.
     static func postShortcut(_ shortcut: KeyboardShortcut) {
-        guard let down = keyEvent(virtualKey: CGKeyCode(shortcut.keyCode), keyDown: true),
-            let up = keyEvent(virtualKey: CGKeyCode(shortcut.keyCode), keyDown: false)
-        else { return }
-        var flags = CGEventFlags()
-        if shortcut.modifiers.contains(.command) { flags.insert(.maskCommand) }
-        if shortcut.modifiers.contains(.control) { flags.insert(.maskControl) }
-        if shortcut.modifiers.contains(.option) { flags.insert(.maskAlternate) }
-        if shortcut.modifiers.contains(.shift) { flags.insert(.maskShift) }
-        down.flags = flags
-        up.flags = flags
-        post(down)
-        post(up)
+        let modifiers = chordModifiers(shortcut.modifiers)
+        var held = CGEventFlags()
+        for modifier in modifiers {
+            held.insert(modifier.flag)
+            guard let down = keyEvent(virtualKey: modifier.key, keyDown: true) else { continue }
+            down.flags = held
+            post(down)
+        }
+        let key = CGKeyCode(shortcut.keyCode)
+        if let down = keyEvent(virtualKey: key, keyDown: true),
+            let up = keyEvent(virtualKey: key, keyDown: false)
+        {
+            down.flags = held
+            up.flags = held
+            post(down)
+            post(up)
+        }
+        for modifier in modifiers.reversed() {
+            held.remove(modifier.flag)
+            guard let up = keyEvent(virtualKey: modifier.key, keyDown: false) else { continue }
+            up.flags = held
+            post(up)
+        }
     }
 
     static func keyEvent(virtualKey: CGKeyCode, keyDown: Bool) -> CGEvent? {
@@ -190,19 +198,21 @@ nonisolated enum EventPoster {
         event.post(tap: didWake ? .cgSessionEventTap : .cghidEventTap)
     }
 
-    /// A mouse-down whose mouse-up was lost across sleep sticks the cursor for every app.
+    /// A mouse-down or modifier whose matching up was lost sticks clicks and the
+    /// keyboard for every app. The HID table outlives this process, so this also
+    /// runs at launch and quit, not only across sleep.
     static func releaseStuckButtons() {
-        guard let point = cursorLocation() else { return }
+        let point = cursorLocation() ?? .zero
         let buttons: [(CGMouseButton, CGEventType)] = [
             (.left, .leftMouseUp),
             (.right, .rightMouseUp),
             (.center, .otherMouseUp),
         ]
+        // Left and right variants. Caps Lock is omitted; a key-up would toggle it.
+        let modifierKeys: [CGKeyCode] = [55, 54, 56, 60, 58, 61, 59, 62, 63]
         for stateID: CGEventSourceStateID in [.hidSystemState, .combinedSessionState] {
             guard let source = CGEventSource(stateID: stateID) else { continue }
-            if stateID == .combinedSessionState {
-                source.localEventsSuppressionInterval = 0
-            }
+            disarm(source)
             for (button, type) in buttons {
                 guard
                     let event = CGEvent(
@@ -213,6 +223,13 @@ nonisolated enum EventPoster {
                     )
                 else { continue }
                 event.setIntegerValueField(.mouseEventClickState, value: 0)
+                event.post(tap: .cghidEventTap)
+                event.post(tap: .cgSessionEventTap)
+            }
+            for key in modifierKeys {
+                guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
+                else { continue }
+                event.flags = []
                 event.post(tap: .cghidEventTap)
                 event.post(tap: .cgSessionEventTap)
             }
@@ -234,10 +251,40 @@ nonisolated enum EventPoster {
     }
 
     private static func makeSource(woke: Bool) -> CGEventSource? {
-        guard woke else { return CGEventSource(stateID: .hidSystemState) }
-        let source = CGEventSource(stateID: .combinedSessionState)
-        source?.localEventsSuppressionInterval = 0
+        let stateID: CGEventSourceStateID = woke ? .combinedSessionState : .hidSystemState
+        guard let source = CGEventSource(stateID: stateID) else { return nil }
+        disarm(source)
         return source
+    }
+
+    /// The process-wide default filter is empty, so the 0.25s interval and a
+    /// synthetic drag both drop local clicks and keys. Disarm every source we post.
+    private static func disarm(_ source: CGEventSource) {
+        source.localEventsSuppressionInterval = 0
+        let permit: CGEventFilterMask = [
+            .permitLocalMouseEvents,
+            .permitLocalKeyboardEvents,
+            .permitSystemDefinedEvents,
+        ]
+        source.setLocalEventsFilterDuringSuppressionState(
+            permit, state: .eventSuppressionStateSuppressionInterval)
+        source.setLocalEventsFilterDuringSuppressionState(
+            permit, state: .eventSuppressionStateRemoteMouseDrag)
+    }
+
+    private struct ChordModifier {
+        var key: CGKeyCode
+        var flag: CGEventFlags
+    }
+
+    /// Press order is Control, Option, Shift, Command. Release is the reverse.
+    private static func chordModifiers(_ modifiers: KeyboardModifiers) -> [ChordModifier] {
+        var keys: [ChordModifier] = []
+        if modifiers.contains(.control) { keys.append(ChordModifier(key: 59, flag: .maskControl)) }
+        if modifiers.contains(.option) { keys.append(ChordModifier(key: 58, flag: .maskAlternate)) }
+        if modifiers.contains(.shift) { keys.append(ChordModifier(key: 56, flag: .maskShift)) }
+        if modifiers.contains(.command) { keys.append(ChordModifier(key: 55, flag: .maskCommand)) }
+        return keys
     }
 
     private static func installKeepAliveTap() {

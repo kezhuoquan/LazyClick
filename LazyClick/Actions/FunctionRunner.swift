@@ -127,7 +127,13 @@ final class FunctionRunner {
     }
 
     private func postMouseButton(_ button: CGMouseButton, down: Bool) {
-        guard button == .center, let location = EventPoster.cursorLocation() else { return }
+        guard button == .center else { return }
+        guard let location = EventPoster.cursorLocation() else {
+            if !down {
+                EventPoster.postMouse(.otherMouseUp, at: .zero, button: button)
+            }
+            return
+        }
         EventPoster.postMouse(
             down ? .otherMouseDown : .otherMouseUp,
             at: location,

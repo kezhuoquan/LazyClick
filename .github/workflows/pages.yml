@@ -22,9 +22,9 @@ concurrency:
 
 jobs:
   deploy:
-    # GitHub-hosted runners cannot start while the account has a billing lock.
-    # This label is not the generic self-hosted label.
-    runs-on: xcode-27
+    # self-hosted keeps this off GitHub-hosted billing. Fork pull requests can
+    # target the label; the machine hook refuses them before any step.
+    runs-on: [self-hosted, xcode-27]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 10
     environment:

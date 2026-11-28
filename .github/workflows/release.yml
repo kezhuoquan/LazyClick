@@ -18,9 +18,10 @@ concurrency:
 
 jobs:
   build-and-release:
-    # Custom label only. The runner is registered without the generic
-    # self-hosted label, so runs-on: self-hosted does not select this Mac.
-    runs-on: xcode-27
+    # self-hosted is required so GitHub does not treat this as a hosted runner.
+    # Fork pull requests can still target that label; the machine hook refuses
+    # them before any step.
+    runs-on: [self-hosted, xcode-27]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 30
 

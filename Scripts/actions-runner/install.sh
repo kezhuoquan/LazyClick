@@ -72,7 +72,7 @@ upsert_env LANG "en_US.UTF-8"
 upsert_env LC_ALL "en_US.UTF-8"
 
 if [[ ! -f "$runner_dir/.runner" ]]; then
-  echo "注册运行器 ${runner_name}（仅标签 ${label}，不带 self-hosted）"
+  echo "注册运行器 ${runner_name}（系统标签 self-hosted，以及 ${label}）"
   token="$(gh api -X POST "repos/${repo}/actions/runners/registration-token" --jq .token)"
   if [[ -z "$token" || "$token" == "null" ]]; then
     echo "没有拿到注册令牌" >&2
@@ -86,7 +86,6 @@ if [[ ! -f "$runner_dir/.runner" ]]; then
       --token "$token" \
       --name "$runner_name" \
       --labels "$label" \
-      --no-default-labels \
       --replace \
       --work _work
   )

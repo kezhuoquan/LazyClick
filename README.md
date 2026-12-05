@@ -41,7 +41,7 @@ open build/LazyClick.app
 
 ## 版本
 
-当前版本是 **1.0.2**。仓库根目录的 `VERSION` 是唯一来源。打包前会核对它与主 App、麦克风驱动的 Info.plist，以及菜单栏和设置侧栏显示的版本是否一致。应用内显示「版本 1.0.2」；Git 标签和产品页使用 `v1.0.2`。
+当前版本是 **1.0.3**。仓库根目录的 `VERSION` 是唯一来源。打包前会核对它与主 App、麦克风驱动的 Info.plist，以及菜单栏和设置侧栏显示的版本是否一致。应用内显示「版本 1.0.3」；Git 标签和产品页使用 `v1.0.3`。
 
 ```bash
 # 查看版本
@@ -57,8 +57,8 @@ open build/LazyClick.app
 改完后在 `CHANGELOG.md` 写下这一版的说明，再提交。正式发布时，在该提交上打与 `VERSION` 相同的标签并推送：
 
 ```bash
-git tag v1.0.2
-git push origin v1.0.2
+git tag v1.0.3
+git push origin v1.0.3
 ```
 
 标签不一致时发布会失败，不会另外生成一个正式版标签。

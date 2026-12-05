@@ -118,9 +118,10 @@ struct SettingsView: View {
                         }
                         .foregroundStyle(tab == item ? AppTheme.text : AppTheme.secondary)
                         .padding(.horizontal, 12)
-                        .frame(height: 36)
+                        .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .leading)
+                        // A clear fill is not part of a macOS plain button's hit target.
                         .background(
-                            tab == item ? AppTheme.selected : .clear,
+                            tab == item ? AppTheme.selected : AppTheme.sidebar,
                             in: RoundedRectangle(cornerRadius: 9, style: .continuous)
                         )
                         .overlay {
@@ -128,6 +129,7 @@ struct SettingsView: View {
                                 RoundedRectangle(cornerRadius: 9).stroke(AppTheme.border)
                             }
                         }
+                        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }

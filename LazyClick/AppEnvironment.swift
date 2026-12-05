@@ -278,8 +278,15 @@ final class AppEnvironment {
 
     func refreshPermissions() {
         Permissions.refreshTrust()
-        model.accessibilityGranted = Permissions.accessibilityGranted
-        model.inputMonitoringGranted = Permissions.inputMonitoringGranted
+        let accessibility = Permissions.accessibilityGranted
+        let input = Permissions.inputMonitoringGranted
+        let gainedInput = input && !model.inputMonitoringGranted
+        model.accessibilityGranted = accessibility
+        model.inputMonitoringGranted = input
+        // A manager opened before the grant stays failed until it is created again.
+        if gainedInput, case .permissionNeeded = model.connection {
+            hid.restart()
+        }
     }
 
     func refreshVoiceSupport() {
@@ -423,7 +430,6 @@ final class AppEnvironment {
         model.connection = status.connection
         model.productID = status.productID
         model.seized = status.seized
-        model.inputMonitoringGranted = status.inputMonitoringGranted
         if case .connected(let name) = status.connection {
             battery.setRemoteName(name)
         } else {

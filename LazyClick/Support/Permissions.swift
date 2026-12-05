@@ -5,7 +5,7 @@ import IOKit
 import IOKit.hidsystem
 import os
 
-enum PrivacyPermission {
+nonisolated enum PrivacyPermission {
     case inputMonitoring
     case accessibility
     case deviceControlAndDataAccess
@@ -19,7 +19,16 @@ enum PrivacyPermission {
     }
 
     static var required: [Self] {
-        usesDeviceControlAndDataAccess ? [.deviceControlAndDataAccess] : [.inputMonitoring, .accessibility]
+        // Device Control and Data Access is the Accessibility pane under a new name.
+        // Input Monitoring stays a separate ListenEvent switch on macOS 27.0–27.2.
+        usesDeviceControlAndDataAccess
+            ? [.deviceControlAndDataAccess, .inputMonitoring]
+            : [.inputMonitoring, .accessibility]
+    }
+
+    /// Pane that allows posting pointer and keyboard events.
+    static var postingEventsTitle: String {
+        (usesDeviceControlAndDataAccess ? Self.deviceControlAndDataAccess : Self.accessibility).title
     }
 
     var title: String {
@@ -34,7 +43,7 @@ enum PrivacyPermission {
         switch self {
         case .inputMonitoring: "读取遥控器按键"
         case .accessibility: "移动指针、发送点击和键盘事件、检测文本输入框"
-        case .deviceControlAndDataAccess: "读取遥控器、控制指针和键盘、检测文本输入框"
+        case .deviceControlAndDataAccess: "移动指针、发送点击和键盘事件、检测文本输入框"
         }
     }
 
@@ -64,8 +73,7 @@ enum Permissions {
         PrivacyPermission.required.filter { permission in
             switch permission {
             case .inputMonitoring: !inputMonitoringGranted
-            case .accessibility: !accessibilityGranted
-            case .deviceControlAndDataAccess: !(accessibilityGranted && inputMonitoringGranted)
+            case .accessibility, .deviceControlAndDataAccess: !accessibilityGranted
             }
         }
     }
@@ -75,7 +83,23 @@ enum Permissions {
         let options = ["AXTrustedCheckOptionPrompt": false] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
         _ = CGPreflightPostEventAccess()
+        let grants = GrantSnapshot(
+            accessibility: accessibilityGranted,
+            inputMonitoring: inputMonitoringGranted
+        )
+        guard grants != lastLoggedGrants else { return }
+        lastLoggedGrants = grants
+        log.notice(
+            "accessibility=\(grants.accessibility, privacy: .public) inputMonitoring=\(grants.inputMonitoring, privacy: .public)"
+        )
     }
+
+    private struct GrantSnapshot: Equatable {
+        var accessibility: Bool
+        var inputMonitoring: Bool
+    }
+
+    private static var lastLoggedGrants: GrantSnapshot?
 
     static func openSettings(for permission: PrivacyPermission) {
         // Register a newly installed app with TCC before opening the pane.

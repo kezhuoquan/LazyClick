@@ -22,19 +22,21 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.1</string>
+    <string>1.0.2</string>
     <key>CFBundleSupportedPlatforms</key>
     <array>
         <string>MacOSX</string>
     </array>
     <key>CFBundleVersion</key>
-    <string>1.0.1</string>
+    <string>1.0.2</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
     <key>LSUIElement</key>
     <true/>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>LazyClick needs access to Siri Remote connection status and battery level.</string>
+    <key>NSInputMonitoringUsageDescription</key>
+    <string>LazyClick needs to read buttons from the Siri Remote.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>LazyClick uses the remote microphone to dictate into the current text field.</string>
     <key>NSPrincipalClass</key>

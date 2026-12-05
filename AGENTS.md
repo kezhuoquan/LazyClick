@@ -40,7 +40,7 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 | 静态产品展示网页：功能介绍、交互式默认映射与构建指引 | `Website/index.html`；`Website/styles.css`；`Website/script.js`；`Website/favicon.svg` |
 | 设置保存、读取与旧版迁移 | `LazyClick/SettingsDocument.swift`：`SettingsDocument`、`MappingStore` |
 | 开机自动启动 | `LazyClick/Support/LaunchAtLogin.swift`：`LaunchAtLogin`；`LazyClick/AppEnvironment.swift`：`setLaunchAtLogin` |
-| 权限入口 | `LazyClick/Support/Permissions.swift`：`Permissions` |
+| 权限入口 | `LazyClick/Support/Permissions.swift`：`Permissions`、`PrivacyPermission.required`。macOS 27.0–27.2 的「设备控制与数据访问」只对应辅助功能；输入监控仍单独检查。设置页 `GeneralSettings` 分项显示授权状态 |
 | 应用名称本地化与功能说明 | `Resources/en.lproj/InfoPlist.strings`、`Resources/zh-Hans.lproj/InfoPlist.strings`：英文／简体中文应用名与权限说明；`LazyClick/Support/Display.swift`：`AppDisplay.name` 与功能说明 |
 | 核心逻辑测试 | `LazyClickCore/Tests/LazyClickCoreTests/CoreTests.swift`、`ControlMappingTests.swift`、`TouchDoubleClickTests.swift`、`HCITraceParserTests.swift`、`OpusDecoderTests.swift` |
 

@@ -1,5 +1,6 @@
 "CFBundleDisplayName" = "懒人点";
 "CFBundleName" = "懒人点";
 "NSBluetoothAlwaysUsageDescription" = "懒人点要读取 Siri Remote 的连接状态和电池电量。";
+"NSInputMonitoringUsageDescription" = "懒人点要读取 Siri Remote 的按键。";
 "NSMicrophoneUsageDescription" = "懒人点要读取遥控器麦克风，把你说的话写进当前文本框。";
 "NSSpeechRecognitionUsageDescription" = "懒人点要把遥控器里的话识别成文字。";

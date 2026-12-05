@@ -7,7 +7,6 @@ import os
 struct HIDStatus: Equatable {
     var connection: AppModel.ConnectionState
     var seized: Bool
-    var inputMonitoringGranted: Bool
     var productID: Int? = nil
 }
 
@@ -47,10 +46,10 @@ final class HIDSession {
         let opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         guard opened == kIOReturnSuccess else {
             log.error("IOHIDManagerOpen failed \(opened)")
-            onStatus?(HIDStatus(connection: .permissionNeeded, seized: false, inputMonitoringGranted: false))
+            onStatus?(HIDStatus(connection: .permissionNeeded, seized: false))
             return
         }
-        onStatus?(HIDStatus(connection: .searching, seized: false, inputMonitoringGranted: true))
+        onStatus?(HIDStatus(connection: .searching, seized: false))
         if let current = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> {
             for device in current { open(device) }
         }
@@ -148,7 +147,6 @@ final class HIDSession {
             HIDStatus(
                 connection: connection,
                 seized: seizedAny,
-                inputMonitoringGranted: true,
                 productID: productID
             ))
     }

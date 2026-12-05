@@ -234,7 +234,7 @@ private nonisolated enum VoiceSession {
 extension SystemDictation.Failure {
     var message: String {
         switch self {
-        case .needsAccessibility: "听写需要辅助功能权限"
+        case .needsAccessibility: "听写需要\(PrivacyPermission.postingEventsTitle)权限"
         case .needsTextField: "请先点进要输入的文本框，并打开系统听写"
         case .unavailable: "当前应用没有「开始听写」"
         }

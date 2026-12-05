@@ -36,52 +36,50 @@ struct GeneralSettings: View {
                 }
 
                 SettingsSection(title: "系统权限") {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(PrivacyPermission.usesDeviceControlAndDataAccess ? "设备控制与数据访问" : "输入监控与辅助功能")
-                                    .font(.callout.weight(.semibold))
-                                Text(
-                                    PrivacyPermission.usesDeviceControlAndDataAccess
-                                        ? "读取遥控器、控制指针和键盘、滚动、听写和检测文本输入框"
-                                        : "读取遥控器需要输入监控，鼠标、键盘、滚动和听写需要辅助功能"
-                                )
-                                .font(.caption).foregroundStyle(AppTheme.secondary)
+                    if PrivacyPermission.usesDeviceControlAndDataAccess {
+                        VStack(alignment: .leading, spacing: 12) {
+                            permissionCard(
+                                title: "设备控制与数据访问",
+                                detail: "移动指针、发送点击和键盘事件、滚动、听写和检测文本输入框",
+                                granted: environment.model.accessibilityGranted
+                            ) {
+                                Button("打开设备控制与数据访问设置") {
+                                    Permissions.openSettings(for: .deviceControlAndDataAccess)
+                                }
+                                .buttonStyle(SettingsButtonStyle())
+                                recheckButton
                             }
-                            Spacer()
-                            SettingsBadge(
-                                text: permissionsGranted ? "已授权" : "待授权",
-                                color: permissionsGranted ? .green : .orange
-                            )
-                        }
-                        HStack(spacing: 10) {
-                            if PrivacyPermission.usesDeviceControlAndDataAccess {
-                                Button("打开设备控制与数据访问设置") { Permissions.openSettings(for: .deviceControlAndDataAccess) }
-                                    .buttonStyle(SettingsButtonStyle())
-                            } else {
+                            permissionCard(
+                                title: "输入监控",
+                                detail: "读取遥控器按键",
+                                granted: environment.model.inputMonitoringGranted,
+                                footnote: inputMonitoringFootnote
+                            ) {
                                 Button("打开输入监控设置") { Permissions.openSettings(for: .inputMonitoring) }
                                     .buttonStyle(SettingsButtonStyle())
                                 Button("手动添加") { Permissions.revealForInputMonitoring() }
                                     .buttonStyle(SettingsButtonStyle())
-                                if !environment.model.accessibilityGranted {
-                                    Button("打开辅助功能设置") { Permissions.openSettings(for: .accessibility) }
-                                        .buttonStyle(SettingsButtonStyle())
-                                }
+                                recheckButton
                             }
-                            Button("重新检查") { environment.refreshPermissions() }
-                                .buttonStyle(SettingsButtonStyle())
                         }
-                        if !PrivacyPermission.usesDeviceControlAndDataAccess {
-                            Text("如果列表没有“\(AppDisplay.name)”，点击“手动添加”，再把 Finder 中选中的 App 拖入输入监控列表。")
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.secondary)
+                    } else {
+                        permissionCard(
+                            title: "输入监控与辅助功能",
+                            detail: "读取遥控器需要输入监控，鼠标、键盘、滚动和听写需要辅助功能",
+                            granted: environment.model.accessibilityGranted && environment.model.inputMonitoringGranted,
+                            footnote: inputMonitoringFootnote
+                        ) {
+                            Button("打开输入监控设置") { Permissions.openSettings(for: .inputMonitoring) }
+                                .buttonStyle(SettingsButtonStyle())
+                            Button("手动添加") { Permissions.revealForInputMonitoring() }
+                                .buttonStyle(SettingsButtonStyle())
+                            if !environment.model.accessibilityGranted {
+                                Button("打开辅助功能设置") { Permissions.openSettings(for: .accessibility) }
+                                    .buttonStyle(SettingsButtonStyle())
+                            }
+                            recheckButton
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 9)
-                    .padding(.bottom, 12)
-                    .frame(minHeight: 100)
-                    .settingsPanel(cornerRadius: 12)
                 }
 
                 SettingsSection(title: "语音输入") {
@@ -195,8 +193,46 @@ struct GeneralSettings: View {
         .background(AppTheme.content)
     }
 
-    private var permissionsGranted: Bool {
-        environment.model.accessibilityGranted && environment.model.inputMonitoringGranted
+    private var recheckButton: some View {
+        Button("重新检查") { environment.refreshPermissions() }
+            .buttonStyle(SettingsButtonStyle())
+    }
+
+    private var inputMonitoringFootnote: String {
+        "如果列表没有“\(AppDisplay.name)”，点击“手动添加”，再把 Finder 中选中的 App 拖入输入监控列表。"
+    }
+
+    private func permissionCard<Actions: View>(
+        title: String,
+        detail: String,
+        granted: Bool,
+        footnote: String? = nil,
+        @ViewBuilder actions: () -> Actions
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title).font(.callout.weight(.semibold))
+                    Text(detail).font(.caption).foregroundStyle(AppTheme.secondary)
+                }
+                Spacer()
+                SettingsBadge(
+                    text: granted ? "已授权" : "待授权",
+                    color: granted ? .green : .orange
+                )
+            }
+            HStack(spacing: 10) { actions() }
+            if let footnote {
+                Text(footnote)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 9)
+        .padding(.bottom, 12)
+        .frame(minHeight: 100)
+        .settingsPanel(cornerRadius: 12)
     }
 
     private var installButtonTitle: String {

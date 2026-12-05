@@ -1,5 +1,6 @@
 "CFBundleDisplayName" = "LazyClick";
 "CFBundleName" = "LazyClick";
 "NSBluetoothAlwaysUsageDescription" = "LazyClick needs access to Siri Remote connection status and battery level.";
+"NSInputMonitoringUsageDescription" = "LazyClick needs to read buttons from the Siri Remote.";
 "NSMicrophoneUsageDescription" = "LazyClick uses the remote microphone to dictate into the current text field.";
 "NSSpeechRecognitionUsageDescription" = "LazyClick uses speech recognition to turn your voice from the remote into text.";

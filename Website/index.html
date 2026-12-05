@@ -111,6 +111,7 @@
         <span class="brand-divider"></span>
         <span class="brand-cn">懒人点</span>
       </a>
+      <span class="version-chip"><!--app-version-->v1.0.0<!--/app-version--></span>
       <nav class="site-nav" aria-label="网页导航">
         <a href="#features">功能</a>
         <a href="#gestures">手势</a>
@@ -163,6 +164,7 @@
                 <span>A2854</span>
                 <div class="battery-line"><svg><use href="#icon-battery"></use></svg><span id="preview-device-status">82% · 已连接</span></div>
               </div>
+              <p class="preview-version"><!--app-version-->v1.0.0<!--/app-version--></p>
             </aside>
             <div class="preview-main">
               <div class="preview-topbar">
@@ -282,12 +284,14 @@
           <article class="feature-card feature-system">
             <div class="feature-icon"><svg><use href="#icon-menu"></use></svg></div>
             <h3>安静地融入 macOS</h3>
-            <p>菜单栏查看连接与当前 App，支持电量、开机启动和睡眠唤醒恢复。简体中文显示「懒人点」，其他语言显示「LazyClick」。</p>
+            <p>菜单栏查看连接、当前 App 和版本，支持电量、开机启动和睡眠唤醒恢复。简体中文显示「懒人点」，其他语言显示「LazyClick」。</p>
             <div class="menu-popover" aria-hidden="true">
               <div><span>启用懒人点</span><span class="tiny-check">✓</span></div>
               <div><span>设置…</span><small>⌘,</small></div>
               <hr>
               <div class="menu-status"><span class="status-dot"></span><span>Siri Remote · 82%</span></div>
+              <hr>
+              <div class="menu-version"><span><!--app-version-->v1.0.0<!--/app-version--></span></div>
             </div>
           </article>
         </div>
@@ -399,7 +403,7 @@ open build/LazyClick.app</code></pre>
     <div class="page-width footer-inner">
       <div class="footer-brand"><span class="brand-mark"><svg><use href="#icon-remote"></use></svg></span><div><strong>LazyClick</strong><span>用 Apple TV 遥控器控制这台 Mac</span></div></div>
       <div class="footer-links"><a href="#features">功能</a><a href="#gestures">手势</a><a href="#quickstart">构建</a><a href="https://github.com/kezhuoquan/LazyClick" target="_blank" rel="noreferrer">GitHub ↗</a></div>
-      <p>为 macOS 精心打造。</p>
+      <p><!--app-version-->v1.0.0<!--/app-version--> · 为 macOS 精心打造。</p>
     </div>
   </footer>
 </body>

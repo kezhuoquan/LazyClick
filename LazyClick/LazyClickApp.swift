@@ -18,6 +18,7 @@ struct LazyClickApp: App {
                 Text("当前应用：\(delegate.environment.model.activeApplicationName)")
             }
             Divider()
+            Text("版本 \(AppVersion.marketing)")
             Button("退出\(AppDisplay.name)") { NSApp.terminate(nil) }
         } label: {
             Image(nsImage: RemoteIcon.remote(isConnected: delegate.environment.model.isConnected))

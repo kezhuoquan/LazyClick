@@ -200,6 +200,19 @@ svg {
   font-size: 14px;
 }
 
+.version-chip {
+  margin-left: 10px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--control);
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 560;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
 .site-nav {
   display: flex;
   align-items: center;
@@ -578,6 +591,13 @@ svg {
 .battery-fill {
   fill: var(--green);
   stroke: none;
+}
+
+.preview-version {
+  margin: 8px 4px 0;
+  color: var(--tertiary);
+  font-size: 8px;
+  letter-spacing: 0.02em;
 }
 
 .preview-main {
@@ -1417,6 +1437,12 @@ kbd {
   font-size: 9px;
 }
 
+.menu-popover .menu-version {
+  min-height: 22px;
+  color: var(--tertiary);
+  font-size: 9px;
+}
+
 .menu-status .status-dot {
   width: 5px;
   height: 5px;
@@ -2048,7 +2074,8 @@ kbd {
 
   .brand-cn,
   .brand-divider,
-  .site-nav {
+  .site-nav,
+  .version-chip {
     display: none;
   }
 

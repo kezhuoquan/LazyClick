@@ -2,6 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
+"$root/Scripts/version.sh" check
 configuration="${CONFIGURATION:-release}"
 if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
   identity="$CODESIGN_IDENTITY"

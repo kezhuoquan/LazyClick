@@ -1,13 +1,17 @@
 CONFIGURATION ?= release
 export CONFIGURATION
 
-.PHONY: build test app run clean
+.PHONY: build test app run clean version
 
 build:
 	swift build
 
 test:
 	swift test
+	./Scripts/test-version.sh
+
+version:
+	./Scripts/version.sh
 
 app:
 	./Scripts/package-app.sh

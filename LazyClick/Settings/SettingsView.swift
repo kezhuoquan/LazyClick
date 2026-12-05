@@ -135,6 +135,11 @@ struct SettingsView: View {
             .padding(.horizontal, 12)
             .padding(.top, 18)
             Spacer()
+            Text("版本 \(AppVersion.marketing)")
+                .font(.system(size: 11))
+                .foregroundStyle(AppTheme.tertiary)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 18)
         }
     }
 

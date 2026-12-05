@@ -31,13 +31,37 @@ open build/LazyClick.app
 
 本机开发签名不等于用于公开分发的 Developer ID 签名和 Apple 公证。制作 Developer ID 发布包时，同时设置 `CODESIGN_IDENTITY` 和 `HARDENED_RUNTIME=1`。
 
-推送到 `release` 分支会触发 GitHub Actions 运行核心测试、使用 SPM 构建并临时签名 App，再把 ARM64 ZIP 和 SHA-256 校验和上传到工作流 Artifact 与 GitHub Release。也可以在 Actions 的「Build and Release」页面手动触发。该流程使用这台 Mac 上的 `xcode-27` 运行器，不需要 Apple Developer 证书或签名 Secrets。运行器只接受 `push` 和 `workflow_dispatch`；来自 fork 的 pull request 会在任何步骤开始前被拒绝，不会在这台电脑上执行。Mac 需要保持唤醒，并且当前用户已登录，任务才会被接走。
+推送到 `release` 分支会触发 GitHub Actions 运行核心测试、使用 SPM 构建并临时签名 App，再把 ARM64 ZIP 和 SHA-256 校验和上传到工作流 Artifact 与 GitHub Release。也可以在 Actions 的「Build and Release」页面手动触发。这两种运行都会发布 `v<版本>-ci.<运行号>.<尝试次数>` 预发布版。推送与 `VERSION` 一致的 `vX.Y.Z` 标签则会发布正式版，文件名不带 CI 后缀。该流程使用这台 Mac 上的 `xcode-27` 运行器，不需要 Apple Developer 证书或签名 Secrets。运行器只接受 `push` 和 `workflow_dispatch`；来自 fork 的 pull request 会在任何步骤开始前被拒绝，不会在这台电脑上执行。Mac 需要保持唤醒，并且当前用户已登录，任务才会被接走。
 
 重新安装运行器或更新拒绝脚本：
 
 ```bash
 ./Scripts/actions-runner/install.sh
 ```
+
+## 版本
+
+当前版本是 **1.0.0**。仓库根目录的 `VERSION` 是唯一来源。打包前会核对它与主 App、麦克风驱动的 Info.plist，以及菜单栏和设置侧栏显示的版本是否一致。应用内显示「版本 1.0.0」；Git 标签和产品页使用 `v1.0.0`。
+
+```bash
+# 查看版本
+./Scripts/version.sh
+
+# 设为指定版本，并同步 Info.plist、应用内显示和产品页
+./Scripts/version.sh set 1.1.0
+
+# 或按位递增：major / minor / patch
+./Scripts/version.sh bump patch
+```
+
+改完后在 `CHANGELOG.md` 写下这一版的说明，再提交。正式发布时，在该提交上打与 `VERSION` 相同的标签并推送：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+标签不一致时发布会失败，不会另外生成一个正式版标签。
 
 ## 产品展示网页
 
@@ -81,13 +105,13 @@ python3 -m http.server 8000 --directory Website
 
 ## 设置页面
 
-设置窗口采用跟随 macOS 浅色／深色外观的侧栏布局，侧栏显示遥控器型号、电量和页面导航。窗口顶部提供当前页面标题与总启用开关，内容分为三个页面：
+设置窗口采用跟随 macOS 浅色／深色外观的侧栏布局，侧栏显示遥控器型号、电量、页面导航和当前版本。窗口顶部提供当前页面标题与总启用开关，内容分为三个页面：
 
 - **按键**：点击遥控器图上的按键，分别设置单按和修饰键组合；点击功能卡片会展开可搜索、分类展示的功能下拉面板；在这里切换全局或 App 专属配置。
 - **全局控制**：查看固定手势与文本输入规则，调整指针速度、拖拽灵敏度和修饰键。
 - **通用**：开机启动、系统权限、语音组件和遥控器连接状态。
 
-窗口顶部和菜单栏都可以暂停或恢复懒人点。暂停会释放按住状态并停止触摸控制，不会退出 App。
+窗口顶部和菜单栏都可以暂停或恢复懒人点。暂停会释放按住状态并停止触摸控制，不会退出 App。菜单栏也显示当前版本。
 
 ## 全局单指手势
 

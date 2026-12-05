@@ -3,10 +3,17 @@ name: Build and Release
 # Do not add pull_request or pull_request_target. A fork pull request runs its
 # own workflow file, so it could target this runner; the machine hook refuses
 # every event except push and workflow_dispatch before any step.
+#
+# A tag named vX.Y.Z publishes a stable release and must match VERSION.
+# CI prerelease tags look like v1.0.0-ci.12.1; the negative filter keeps
+# creating one from starting another run.
 on:
   push:
     branches:
       - release
+    tags:
+      - "v*"
+      - "!v*-ci.*"
   workflow_dispatch: {}
 
 permissions:
@@ -39,7 +46,10 @@ jobs:
           swift --version
 
       - name: Run tests
-        run: swift test
+        run: |
+          set -euo pipefail
+          ./Scripts/test-version.sh
+          swift test
 
       - name: Build and ad-hoc sign
         env:
@@ -48,11 +58,23 @@ jobs:
 
       - name: Create ZIP and checksum
         run: |
-          version="$(/usr/libexec/PlistBuddy \
-            -c 'Print :CFBundleShortVersionString' \
-            Resources/Info.plist)"
-
-          archive="LazyClick-${version}-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-macOS-arm64.zip"
+          set -euo pipefail
+          version="$(./Scripts/version.sh)"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            if [[ "${GITHUB_REF_NAME}" != "v${version}" ]]; then
+              echo "标签 ${GITHUB_REF_NAME} 与 VERSION 的 v${version} 不一致" >&2
+              exit 1
+            fi
+            archive="LazyClick-${version}-macOS-arm64.zip"
+            tag="v${version}"
+            title="LazyClick v${version}"
+            prerelease=0
+          else
+            archive="LazyClick-${version}-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-macOS-arm64.zip"
+            tag="v${version}-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+            title="LazyClick ${tag}"
+            prerelease=1
+          fi
 
           (
             cd build
@@ -61,8 +83,13 @@ jobs:
             shasum -a 256 "$archive" > "$archive.sha256"
           )
 
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          {
+            echo "VERSION=${version}"
+            echo "ARCHIVE=${archive}"
+            echo "RELEASE_TAG=${tag}"
+            echo "RELEASE_TITLE=${title}"
+            echo "PRERELEASE=${prerelease}"
+          } >> "$GITHUB_ENV"
 
       # Artifact storage can be exhausted without blocking the GitHub Release upload.
       - name: Upload workflow artifact
@@ -80,13 +107,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v${VERSION}-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          set -euo pipefail
+          if [[ "$PRERELEASE" == "1" ]]; then
+            notes_args=(--prerelease --generate-notes)
+          else
+            notes_file="$(mktemp)"
+            ./Scripts/version.sh notes > "$notes_file"
+            notes_args=(--notes-file "$notes_file")
+          fi
 
-          gh release create "$tag" \
-            "build/$ARCHIVE" \
-            "build/$ARCHIVE.sha256" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "LazyClick $tag" \
-            --generate-notes \
-            --prerelease
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              "build/$ARCHIVE" \
+              "build/$ARCHIVE.sha256" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              "build/$ARCHIVE" \
+              "build/$ARCHIVE.sha256" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$RELEASE_TITLE" \
+              "${notes_args[@]}"
+          fi
